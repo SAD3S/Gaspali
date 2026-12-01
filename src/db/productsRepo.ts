@@ -99,3 +99,8 @@ export function updateProductDetails(id: string, patch: { name?: string; categor
   db.update(products).set(values).where(eq(products.id, id)).run();
   trackPatch('products', id, values);
 }
+
+/** Fiches produits connues (scannées au moins une fois), pour retrouver le code-barres d'un article de courses. */
+export function knownProductsQuery() {
+  return db.select().from(products).where(isNull(products.deletedAt));
+}

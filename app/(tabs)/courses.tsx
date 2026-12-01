@@ -16,6 +16,8 @@ import { categoryFromKeywords } from '@/domain/receiptMatch';
 import { useInventory } from '@/features/inventory/hooks';
 import { parseShoppingInput } from '@/domain/shoppingInput';
 import { formatQuantity } from '@/domain/quantity';
+import { formatEuros } from '@/domain/stats';
+import { useShoppingPrices } from '@/features/shopping/useShoppingPrices';
 import { EmptyState } from '@/components/brand/EmptyState';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
@@ -41,6 +43,8 @@ export default function Courses() {
   }, [data]);
   const checkedCount = (data ?? []).filter((r) => r.checked).length;
   const total = (data ?? []).length;
+  const open = useMemo(() => (data ?? []).filter((r) => !r.checked), [data]);
+  const { prices, basket } = useShoppingPrices(open);
 
   const input = useRef<TextInputInstance>(null);
   const stock = useInventory();
@@ -79,7 +83,12 @@ export default function Courses() {
       <View style={styles.head}>
         <View style={styles.flex}>
           <Text variant="title1" accessibilityRole="header">Courses</Text>
-          {total > 0 && <Text variant="label" tone="secondary">{total - checkedCount} à acheter</Text>}
+          {total > 0 && (
+            <Text variant="label" tone="secondary">
+              {total - checkedCount} à acheter
+              {total - checkedCount > 0 ? ` · panier ≈ ${formatEuros(basket.total)}` : ''}
+            </Text>
+          )}
         </View>
         <Pressable
           accessibilityRole="button"
@@ -139,6 +148,16 @@ export default function Courses() {
                     {r.name}
                     {r.quantity != null ? <Text variant="label" tone="secondary">{r.unit ? `  ${formatQuantity(r.quantity, r.unit)}` : `  × ${formatQuantity(r.quantity, '')}`}</Text> : null}
                   </Text>
+                  {!r.checked && prices.get(r.id)?.unit != null && (
+                    <Text
+                      variant="label"
+                      tone="secondary"
+                      accessibilityLabel={`environ ${formatEuros(prices.get(r.id)!.unit! * prices.get(r.id)!.count)}`}
+                      style={styles.price}
+                    >
+                      ≈ {formatEuros(prices.get(r.id)!.unit! * prices.get(r.id)!.count)}
+                    </Text>
+                  )}
                 </Pressable>
                 {r.checked && (
                   <Pressable accessibilityRole="button" accessibilityLabel={`Ranger ${r.name} dans l’inventaire`} onPress={() => setStoring(r)} style={styles.remove}>
@@ -175,6 +194,14 @@ export default function Courses() {
             onPress={() => snackbar.show(`${clearChecked()} article(s) retiré(s)`)}
           />
         </View>
+      )}
+
+      {open.length > 0 && (
+        <Text variant="label" tone="secondary" style={styles.center}>
+          Panier ≈ {formatEuros(basket.total)} :{' '}
+          {basket.known ? `${basket.known} prix connu${basket.known > 1 ? 's' : ''} (ton dernier prix payé ou relevés Open Prices)` : 'aucun prix connu pour l’instant'}
+          {basket.averaged ? `, ${basket.averaged} article${basket.averaged > 1 ? 's' : ''} au prix moyen de sa catégorie` : ''}.
+        </Text>
       )}
 
       {total > 0 && (
@@ -216,5 +243,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   check: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  price: { marginLeft: 6, fontVariant: ['tabular-nums'] },
   remove: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
 });

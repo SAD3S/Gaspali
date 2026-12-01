@@ -85,3 +85,48 @@ export function unitPriceLabel(total: number | null | undefined, count: number, 
     default: return amount > 1 ? `${formatEuros(Math.round((total / amount) * 100) / 100)} l’unité` : null;
   }
 }
+
+/** Prix estimé d'un article de la liste de courses. */
+export interface ShoppingPrice {
+  /** Prix unitaire connu (dernier prix payé ou relevé Open Prices), sinon null. */
+  unit: number | null;
+  source: 'paye' | 'open-prices' | null;
+  /** Prix moyen de la catégorie, utilisé pour le total quand rien n'est connu. */
+  fallback: number;
+  /** Nombre d'exemplaires (« × 3 ») ; 1 si la quantité est un poids ou un volume. */
+  count: number;
+}
+
+export interface BasketEstimate {
+  total: number;
+  /** Articles dont le prix vient d'un vrai prix (payé ou relevé). */
+  known: number;
+  /** Articles comptés au prix moyen de leur catégorie. */
+  averaged: number;
+}
+
+/** Total approximatif du panier : prix connus, sinon moyenne de la catégorie. */
+export function basketEstimate(lines: ShoppingPrice[]): BasketEstimate {
+  let total = 0;
+  let known = 0;
+  let averaged = 0;
+  for (const l of lines) {
+    if (l.unit != null) {
+      total += l.unit * l.count;
+      known++;
+    } else {
+      total += l.fallback * l.count;
+      averaged++;
+    }
+  }
+  return { total: Math.round(total * 100) / 100, known, averaged };
+}
+
+/** Nombre d'exemplaires d'un article : « × 3 » compte, « 500 g » ou « 2 L » vaut un article. */
+export function shoppingCount(quantity: number | null, unit: string | null): number {
+  if (quantity == null || quantity <= 0) return 1;
+  if (!unit || unit === 'pièce' || unit === 'pot' || unit === 'paquet' || unit === 'boîte' || unit === 'bouteille' || unit === 'sachet') {
+    return Math.max(1, Math.round(quantity));
+  }
+  return 1;
+}

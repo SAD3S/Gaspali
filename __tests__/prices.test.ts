@@ -51,3 +51,19 @@ it('prix au kilo, au litre ou à l’unité', () => {
   expect(unitPriceLabel(3, 1, 1, 'pièce')).toBeNull();
   expect(unitPriceLabel(null, 1, 250, 'g')).toBeNull();
 });
+
+it('total approximatif du panier', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { basketEstimate, shoppingCount } = require('@/domain/prices');
+  expect(shoppingCount(5, null)).toBe(5);
+  expect(shoppingCount(500, 'g')).toBe(1);
+  expect(shoppingCount(null, null)).toBe(1);
+  expect(shoppingCount(2, 'bouteille')).toBe(2);
+  expect(
+    basketEstimate([
+      { unit: 1.2, source: 'paye', fallback: 2, count: 5 },
+      { unit: null, source: null, fallback: 1.8, count: 1 },
+      { unit: 3.49, source: 'open-prices', fallback: 2, count: 1 },
+    ]),
+  ).toEqual({ total: 11.29, known: 2, averaged: 1 });
+});

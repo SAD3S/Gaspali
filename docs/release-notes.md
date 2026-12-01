@@ -9,6 +9,8 @@
 
 ## Nouveautés à tester
 
+- **Prix dans la liste de courses** : « ≈ 2,10 € » à côté des articles dont le prix est connu (ton dernier prix payé,
+  sinon les relevés Open Prices des produits reconnus) et le total approximatif du panier.
 - **Déjà au frigo !** : au scan et quand tu ajoutes un article aux courses, Pépin prévient si tu en as déjà
   (« Tu as déjà : Crème fraîche (périme demain), à finir d'abord »), avec « Annuler » dans les courses.
 - **Météo du frigo** : sur l'accueil, les 7 prochains jours et le nombre de produits qui arrivent à date chaque jour ;
