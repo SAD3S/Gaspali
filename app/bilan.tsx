@@ -2,7 +2,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import * as Sharing from 'expo-sharing';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, ChevronRight, Share2 } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, View, type HostInstance } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { Pepin } from '@/components/brand/Pepin';
@@ -10,6 +10,7 @@ import { Button, Screen, Text, useSnackbar } from '@/components/ui';
 import { eventsSinceQuery } from '@/db/inventoryRepo';
 import { monthRecap, type MonthRecap } from '@/domain/recap';
 import { formatEuros } from '@/domain/stats';
+import { updateSettings } from '@/features/settings/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { fonts, MIN_TOUCH } from '@/theme/tokens';
 
@@ -36,6 +37,12 @@ export default function Bilan() {
   const r = useMemo(() => monthRecap(data ?? [], start, now), [data, start.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = useRef<HostInstance>(null);
   const isCurrent = start.getMonth() === now.getMonth() && start.getFullYear() === now.getFullYear();
+
+  // Bilan vu : le rappel de l'accueil disparaît (il reste ici et dans les paramètres).
+  const monthKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`;
+  useEffect(() => {
+    if (!isCurrent) updateSettings((s) => (s.recapSeen && s.recapSeen >= monthKey ? {} : { recapSeen: monthKey }));
+  }, [monthKey, isCurrent]);
 
   const share = async () => {
     try {

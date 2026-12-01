@@ -252,6 +252,10 @@ export default function Accueil() {
   const urgent = sorted.filter(({ freshness: f }) => f.state === 'urgent' || f.state === 'bientot').slice(0, 3);
   const counts = countByLocation(items);
   const forecast = expiryForecast(items, today);
+  // Rappel du bilan du mois précédent : les 5 premiers jours, tant qu'il n'a pas été ouvert.
+  const { recapSeen } = useSettings();
+  const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+  const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
   const toCheck = items.filter((i) => i.status === 'en_stock' && i.row.expiryEstimated).length;
   const alerts = sorted.filter(({ freshness: f }) => f.state === 'urgent' || f.state === 'perime').length;
 
@@ -333,7 +337,7 @@ export default function Accueil() {
 
       <TodayCard idea={idea} />
 
-      {today.getDate() <= 5 && (
+      {today.getDate() <= 5 && recapSeen !== lastMonthKey && (
         <Pressable accessibilityRole="button" onPress={() => router.push('/bilan')}>
           <Card tone="primary" style={styles.menuRow}>
             <Pepin size={48} mood="joie" />

@@ -31,6 +31,8 @@ export interface AppSettings {
   householdAlerts: boolean;
   /** Accueil : section « Mon frigo en chiffres » dépliée. */
   homeNumbersOpen: boolean;
+  /** Dernier bilan mensuel vu (« 2026-11 ») : le rappel de l'accueil disparaît une fois ouvert. */
+  recapSeen: string | null;
 }
 
 const KEY = 'gaspalli.settings';
@@ -48,6 +50,7 @@ const DEFAULTS: AppSettings = {
   freezeDismissed: {},
   householdAlerts: true,
   homeNumbersOpen: false,
+  recapSeen: null,
 };
 
 let current: AppSettings = DEFAULTS;
