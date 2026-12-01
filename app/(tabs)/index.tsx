@@ -346,9 +346,9 @@ export default function Accueil() {
         </Pressable>
       )}
 
-      <ChallengeCard />
-
       <Numbers counts={counts} />
+
+      <ChallengeCard />
     </Screen>
   );
 }
