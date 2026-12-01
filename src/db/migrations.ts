@@ -158,4 +158,7 @@ CREATE INDEX receipt_aliases_key_idx ON receipt_aliases (key);`,
 
   // v8 — produits décongelés (ne se recongèlent pas)
   `ALTER TABLE inventory_items ADD COLUMN thawed_at INTEGER;`,
+
+  // v9 — article de courses lié à un produit précis (prix)
+  `ALTER TABLE shopping_items ADD COLUMN product_id TEXT;`,
 ];

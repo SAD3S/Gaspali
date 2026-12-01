@@ -956,3 +956,8 @@ $$;
 
 -- Gaspalli — produits sortis du congélateur : ils ne se recongèlent pas.
 alter table public.inventory_items add column if not exists thawed_at bigint;
+
+-- ═══ 20261201120000_courses_produit.sql ═══
+
+-- Gaspalli — article de courses lié à un produit précis (pour son prix).
+alter table public.shopping_items add column if not exists product_id uuid;

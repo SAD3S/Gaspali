@@ -27,6 +27,8 @@ export interface ShoppingInput {
   ingredientId?: string | null;
   recipeId?: string | null;
   category?: string;
+  /** Produit précis (fiche produit) : son prix sert d'estimation. */
+  productId?: string | null;
 }
 
 /**
@@ -57,6 +59,7 @@ export function addShopping(list: ShoppingInput[]): string[] {
       name: it.name.trim(), quantity: it.quantity ?? null, unit: it.unit ?? null,
       aisle: aisleFor(it.ingredientId, it.category), checked: false,
       ingredientId: it.ingredientId ?? null, recipeId: it.recipeId ?? null, addedBy: userId,
+      productId: it.productId ?? null,
     };
     db.insert(shoppingItems).values(row).run();
     trackInsert('shopping_items', row);
@@ -173,4 +176,11 @@ export function repairNumberedItems(): number {
     fixed++;
   }
   return fixed;
+}
+
+/** Lie un article à un produit précis (ou retire le lien) : c'est son prix qui sera utilisé. */
+export function setShoppingProduct(id: string, productId: string | null): void {
+  const patch = { productId, updatedAt: new Date() };
+  db.update(shoppingItems).set(patch).where(eq(shoppingItems.id, id)).run();
+  trackPatch('shopping_items', id, patch);
 }

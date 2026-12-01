@@ -67,3 +67,22 @@ it('total approximatif du panier', () => {
     ]),
   ).toEqual({ total: 11.29, known: 2, averaged: 1 });
 });
+
+describe('prix d’un article qui correspond à plusieurs produits', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { median, pickPrice } = require('@/domain/prices');
+  const c = (productId: string, price: number | null, source: string | null) => ({ productId, name: productId, price, source, at: null });
+  it('médiane', () => {
+    expect(median([3.2, 5.9, 4.1])).toBe(4.1);
+    expect(median([3, 5])).toBe(4);
+    expect(median([])).toBeNull();
+  });
+  it('prix du milieu des achats, sinon des relevés, sinon rien ; un produit lié l’emporte', () => {
+    const list = [c('charal', 3.2, 'paye'), c('bio', 5.9, 'paye'), c('marque', 4.1, 'paye'), c('autre', 2.5, 'open-prices')];
+    expect(pickPrice(list, null)).toMatchObject({ unit: 4.1, source: 'paye' });
+    expect(pickPrice(list, null).basis).toHaveLength(3);
+    expect(pickPrice([c('a', 2.5, 'open-prices'), c('b', 3.5, 'open-prices')], null)).toMatchObject({ unit: 3, source: 'open-prices' });
+    expect(pickPrice(list, 'bio')).toMatchObject({ unit: 5.9, source: 'lie' });
+    expect(pickPrice([], null)).toMatchObject({ unit: null, source: null });
+  });
+});

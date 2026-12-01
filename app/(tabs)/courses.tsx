@@ -17,6 +17,7 @@ import { useInventory } from '@/features/inventory/hooks';
 import { parseShoppingInput } from '@/domain/shoppingInput';
 import { formatQuantity } from '@/domain/quantity';
 import { formatEuros } from '@/domain/stats';
+import { PriceSheet } from '@/features/shopping/PriceSheet';
 import { useShoppingPrices } from '@/features/shopping/useShoppingPrices';
 import { EmptyState } from '@/components/brand/EmptyState';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -45,6 +46,7 @@ export default function Courses() {
   const total = (data ?? []).length;
   const open = useMemo(() => (data ?? []).filter((r) => !r.checked), [data]);
   const { prices, basket } = useShoppingPrices(open);
+  const [priceFor, setPriceFor] = useState<ShoppingRow | null>(null);
 
   const input = useRef<TextInputInstance>(null);
   const stock = useInventory();
@@ -148,17 +150,20 @@ export default function Courses() {
                     {r.name}
                     {r.quantity != null ? <Text variant="label" tone="secondary">{r.unit ? `  ${formatQuantity(r.quantity, r.unit)}` : `  × ${formatQuantity(r.quantity, '')}`}</Text> : null}
                   </Text>
-                  {!r.checked && prices.get(r.id)?.unit != null && (
-                    <Text
-                      variant="label"
-                      tone="secondary"
-                      accessibilityLabel={`environ ${formatEuros(prices.get(r.id)!.unit! * prices.get(r.id)!.count)}`}
-                      style={styles.price}
-                    >
-                      ≈ {formatEuros(prices.get(r.id)!.unit! * prices.get(r.id)!.count)}
-                    </Text>
-                  )}
                 </Pressable>
+                {!r.checked && (prices.get(r.id)?.unit != null || (prices.get(r.id)?.candidates.length ?? 0) > 0) && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={prices.get(r.id)?.unit != null ? `environ ${formatEuros(prices.get(r.id)!.unit! * prices.get(r.id)!.count)}, d’où vient ce prix ?` : 'Prix inconnu, choisir un produit'}
+                    onPress={() => setPriceFor(r)}
+                    hitSlop={6}
+                    style={styles.priceBtn}
+                  >
+                    <Text variant="label" tone={prices.get(r.id)?.unit != null ? 'secondary' : 'primary'} style={styles.price}>
+                      {prices.get(r.id)?.unit != null ? `≈ ${formatEuros(prices.get(r.id)!.unit! * prices.get(r.id)!.count)}` : 'prix ?'}
+                    </Text>
+                  </Pressable>
+                )}
                 {r.checked && (
                   <Pressable accessibilityRole="button" accessibilityLabel={`Ranger ${r.name} dans l’inventaire`} onPress={() => setStoring(r)} style={styles.remove}>
                     <Archive size={18} color={colors.primaryText} />
@@ -214,6 +219,7 @@ export default function Courses() {
         />
       )}
 
+      <PriceSheet row={priceFor ? (data ?? []).find((x) => x.id === priceFor.id) ?? null : null} detail={priceFor ? prices.get(priceFor.id) : undefined} onClose={() => setPriceFor(null)} />
       <SavedListsSheet visible={listsOpen} onClose={() => setListsOpen(false)} current={data ?? []} />
       <StoreSheet
         key={storing?.id ?? 'aucun'}
@@ -243,6 +249,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52 },
   check: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH },
   box: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  price: { marginLeft: 6, fontVariant: ['tabular-nums'] },
+  price: { fontVariant: ['tabular-nums'] },
+  priceBtn: { minHeight: MIN_TOUCH, justifyContent: 'center', paddingHorizontal: 6 },
   remove: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
 });

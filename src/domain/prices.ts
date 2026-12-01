@@ -90,7 +90,7 @@ export function unitPriceLabel(total: number | null | undefined, count: number, 
 export interface ShoppingPrice {
   /** Prix unitaire connu (dernier prix payé ou relevé Open Prices), sinon null. */
   unit: number | null;
-  source: 'paye' | 'open-prices' | null;
+  source: 'paye' | 'open-prices' | 'lie' | null;
   /** Prix moyen de la catégorie, utilisé pour le total quand rien n'est connu. */
   fallback: number;
   /** Nombre d'exemplaires (« × 3 ») ; 1 si la quantité est un poids ou un volume. */
@@ -129,4 +129,39 @@ export function shoppingCount(quantity: number | null, unit: string | null): num
     return Math.max(1, Math.round(quantity));
   }
   return 1;
+}
+
+/** Un produit qui pourrait correspondre à un article de courses, avec son prix connu. */
+export interface PriceCandidate {
+  productId: string | null;
+  name: string;
+  /** Prix d'un exemplaire, ou null si inconnu. */
+  price: number | null;
+  source: 'paye' | 'open-prices' | null;
+  /** Date du dernier achat (prix payé). */
+  at: Date | null;
+}
+
+/** Médiane (le prix « du milieu » : un achat inhabituel ne fausse pas l'estimation). */
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const v = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return Math.round((v.length % 2 ? v[mid]! : (v[mid - 1]! + v[mid]!) / 2) * 100) / 100;
+}
+
+/**
+ * Prix retenu pour un article : produit lié s'il y en a un ; sinon médiane des prix payés des produits
+ * correspondants, à défaut médiane des relevés Open Prices.
+ */
+export function pickPrice(candidates: PriceCandidate[], linkedId: string | null): { unit: number | null; source: ShoppingPrice['source'] | 'lie'; basis: PriceCandidate[] } {
+  if (linkedId) {
+    const linked = candidates.find((c) => c.productId === linkedId);
+    if (linked) return { unit: linked.price, source: linked.price != null ? 'lie' : null, basis: [linked] };
+  }
+  const paid = candidates.filter((c) => c.source === 'paye' && c.price != null);
+  if (paid.length) return { unit: median(paid.map((c) => c.price!)), source: 'paye', basis: paid };
+  const open = candidates.filter((c) => c.source === 'open-prices' && c.price != null);
+  if (open.length) return { unit: median(open.map((c) => c.price!)), source: 'open-prices', basis: open };
+  return { unit: null, source: null, basis: [] };
 }

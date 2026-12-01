@@ -9,6 +9,9 @@
 
 ## Nouveautés à tester
 
+- **Prix plus justes dans les courses** : quand plusieurs produits correspondent (« viande hachée »), le prix du
+  milieu de tes achats ; touche le prix pour voir d'où il vient et choisir un produit précis.
+- **« Ajouter aux courses »** sur la fiche d'un produit (lié à ce produit, donc avec son prix).
 - **Prix dans la liste de courses** : « ≈ 2,10 € » à côté des articles dont le prix est connu (ton dernier prix payé,
   sinon les relevés Open Prices des produits reconnus) et le total approximatif du panier.
 - **Déjà au frigo !** : au scan et quand tu ajoutes un article aux courses, Pépin prévient si tu en as déjà

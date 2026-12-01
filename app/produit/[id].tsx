@@ -1,16 +1,19 @@
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CalendarDays, Camera, Check, ChevronLeft, ChevronRight, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
+import { CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, Field, FreshnessBadge, ProductAvatar, showDialog, Stepper, Text, useSnackbar } from '@/components/ui';
 import { consumePart, markOpened, moveTo, setStatus, unmarkOpened, updateItem } from '@/db/inventoryRepo';
 import { updateProductDetails } from '@/db/productsRepo';
+import { addShopping, removeShopping, shoppingQuery } from '@/db/shoppingRepo';
+import { resolveIngredient } from '@/domain/ingredientMatch';
 import type { EventRow } from '@/db/schema';
 import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/domain/categories';
 import { formatLongDate, relativeDayLabel, daysBetween } from '@/domain/dates';
 import { computeFreshness } from '@/domain/freshness';
-import { defaultExpiry, formatDuration, freezerExtension, remainingOptions, thawPlan } from '@/domain/inventory';
+import { defaultExpiry, formatDuration, freezerExtension, normalizeText, remainingOptions, thawPlan } from '@/domain/inventory';
 import { formatQuantity, roundQuarter, stepFor } from '@/domain/quantity';
 import { roundForDisplay } from '@/domain/units';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
@@ -41,6 +44,7 @@ export default function Produit() {
   const history = useItemHistory(id);
   const authorName = useAuthorName();
   const reservation = useReservations().get(id);
+  const { data: shopping } = useLiveQuery(shoppingQuery());
   const [partialOpen, setPartialOpen] = useState(false);
   const [remaining, setRemaining] = useState(0);
   const [freezeAsk, setFreezeAsk] = useState<null | { days: number }>(null);
@@ -97,6 +101,7 @@ export default function Produit() {
   };
 
   const worth = itemWorth(item.row);
+  const inShopping = (shopping ?? []).some((r) => !r.checked && (r.productId ? r.productId === item.row.productId : normalizeText(r.name) === normalizeText(item.name)));
 
   const setPhoto = async (source: 'galerie' | 'camera') => {
     const uri = await pickProductPhoto(source).catch(() => null);
@@ -292,6 +297,20 @@ export default function Produit() {
             </Card>
           </>
         )}
+
+        <Button
+          label={inShopping ? 'Déjà dans la liste de courses' : 'Ajouter aux courses'}
+          variant="soft"
+          disabled={inShopping}
+          icon={<ShoppingCart size={18} color={colors.primaryText} />}
+          onPress={() => {
+            // Lié à ce produit précis : son prix sert d'estimation dans la liste.
+            const ids = addShopping([
+              { name: item.name, ingredientId: resolveIngredient(item.name)?.id ?? null, productId: item.row.productId ?? null, category: item.category },
+            ]);
+            snackbar.show(ids.length ? `${item.name} ajouté aux courses` : 'Déjà dans la liste de courses', ids.length ? () => ids.forEach(removeShopping) : undefined);
+          }}
+        />
 
         <Text variant="overline" tone="secondary" style={{ marginTop: 8 }}>Historique</Text>
         <Card style={{ paddingVertical: 6 }}>

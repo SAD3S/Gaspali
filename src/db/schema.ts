@@ -132,6 +132,8 @@ export const shoppingItems = sqliteTable('shopping_items', {
   ingredientId: text('ingredient_id'),
   recipeId: text('recipe_id'),
   addedBy: text('added_by'),
+  /** Produit précis choisi pour cet article (prix, code-barres). */
+  productId: text('product_id'),
 });
 
 /**
