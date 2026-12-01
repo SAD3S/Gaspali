@@ -86,3 +86,14 @@ describe('prix d’un article qui correspond à plusieurs produits', () => {
     expect(pickPrice([], null)).toMatchObject({ unit: null, source: null });
   });
 });
+
+it('prix de repli à la pièce pour les fruits et légumes comptés à l’unité', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fallbackUnitPrice } = require('@/domain/prices');
+  expect(fallbackUnitPrice('fruits', 'pomme', 4, null, 2.2)).toBe(0.4); // 4 pommes ≈ 1,60 €
+  expect(fallbackUnitPrice('legumes', 'poireau', 1, 'pièce', 2)).toBe(0.7);
+  expect(fallbackUnitPrice('fruits', null, 3, null, 2.2)).toBe(0.45); // fruit non listé
+  expect(fallbackUnitPrice('fruits', 'pomme', 1, null, 2.2)).toBe(2.2); // « pommes » sans nombre : un sachet
+  expect(fallbackUnitPrice('fruits', 'pomme', 1, 'kg', 2.2)).toBe(2.2); // au poids : prix moyen d'un achat
+  expect(fallbackUnitPrice('boissons', null, 5, null, 2)).toBe(2); // 5 bouteilles : prix d'un achat chacune
+});

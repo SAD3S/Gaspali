@@ -1,5 +1,6 @@
 import { AVERAGE_PRICE, formatEuros } from './stats';
 import type { CategoryId } from './categories';
+import { PIECE_PRICE, PIECE_PRICE_BY_CATEGORY } from '@/data/piecePrices';
 
 /** « 3,49 », « 3.49 € », « 3 » → 3.49 ; vide ou illisible → null. */
 export function parsePrice(text: string): number | null {
@@ -164,4 +165,17 @@ export function pickPrice(candidates: PriceCandidate[], linkedId: string | null)
   const open = candidates.filter((c) => c.source === 'open-prices' && c.price != null);
   if (open.length) return { unit: median(open.map((c) => c.price!)), source: 'open-prices', basis: open };
   return { unit: null, source: null, basis: [] };
+}
+
+/**
+ * Prix de repli d'un article sans prix connu, pour le total : à la pièce pour les fruits, légumes,
+ * œufs et pain comptés à l'unité (« 4 pommes »), sinon prix moyen d'un achat de la catégorie.
+ */
+export function fallbackUnitPrice(category: string, ingredientId: string | null, count: number, unit: string | null, categoryAverage: number): number {
+  const byPiece = count > 1 || unit === 'pièce' || !unit;
+  if (byPiece) {
+    const piece = (ingredientId ? PIECE_PRICE[ingredientId] : undefined) ?? PIECE_PRICE_BY_CATEGORY[category];
+    if (piece != null && (count > 1 || unit === 'pièce')) return piece;
+  }
+  return categoryAverage;
 }

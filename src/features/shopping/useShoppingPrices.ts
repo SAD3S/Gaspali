@@ -6,7 +6,7 @@ import type { ProductRow, ShoppingRow } from '@/db/schema';
 import { getCategory } from '@/domain/categories';
 import { ingredientsForProduct } from '@/domain/ingredientMatch';
 import { normalizeText } from '@/domain/inventory';
-import { basketEstimate, pickPrice, shoppingCount, type BasketEstimate, type PriceCandidate, type ShoppingPrice } from '@/domain/prices';
+import { basketEstimate, fallbackUnitPrice, pickPrice, shoppingCount, type BasketEstimate, type PriceCandidate, type ShoppingPrice } from '@/domain/prices';
 import { AVERAGE_PRICE } from '@/domain/stats';
 import { cachedOpenPrice } from '@/services/openPrices';
 import { categoryOf } from './StoreSheet';
@@ -76,12 +76,14 @@ export function useShoppingPrices(rows: ShoppingRow[]): { prices: Map<string, Sh
         if (paid) candidates.push({ productId: null, name: r.name, price: paid.value, source: 'paye', at: paid.at });
       }
       const picked = pickPrice(candidates, r.productId);
-      const category = list[0]?.category ?? categoryOf(r);
+      const category = getCategory(list[0]?.category ?? categoryOf(r)).id;
+      const count = shoppingCount(r.quantity, r.unit);
       prices.set(r.id, {
         unit: picked.unit,
         source: picked.source,
-        fallback: AVERAGE_PRICE[getCategory(category).id] ?? AVERAGE_PRICE.autre,
-        count: shoppingCount(r.quantity, r.unit),
+        // « 4 pommes » : 4 × une pomme, pas 4 × un sachet de fruits.
+        fallback: fallbackUnitPrice(category, r.ingredientId, count, r.unit, AVERAGE_PRICE[category] ?? AVERAGE_PRICE.autre),
+        count,
         candidates,
         basis: picked.basis,
       });
