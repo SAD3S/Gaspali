@@ -51,9 +51,11 @@ export function buildReview(
   const purchased = purchaseDate(parsed, now);
   return parsed.items.map((item) => {
     const m = matchReceiptLabel(item.label, ctx);
-    const c = getCategory(m.category);
-    const location = m.location ?? c.location;
     const q = proposeQuantity(item, m);
+    // Légumes ou fruits vendus en cl (haricots 72 cl, macédoine…) : c'est un bocal ou une boîte, pas du frais.
+    const jar = (m.category === 'legumes' || m.category === 'fruits') && m.source !== 'alias' && ['cl', 'ml', 'L'].includes(q.unit);
+    const c = getCategory(jar ? 'conserves' : m.category);
+    const location = jar ? c.location : (m.location ?? c.location);
     return {
       id: `${part}-${item.index}`,
       raw: item.raw,

@@ -37,7 +37,8 @@ const ABBREVIATIONS: Record<string, string> = {
   SERR: 'serrano', MACAR: 'macaroni', TORS: 'torsades', FUSIL: 'fusilli', RIGAT: 'rigatoni', CORNICH: 'cornichons',
   FUMES: 'fumés', PA: 'plein air', EP: 'épaisse', VIE: 'vierge', VIER: 'vierge', VIERG: 'vierge', EXT: 'extra', FEUIL: 'feuilletée',
   FEUILL: 'feuilletée', FEUILLET: 'feuilletée', BRIS: 'brisée', SABL: 'sablée', PQ: 'papier toilette', SCE: 'sauce', CAFE: 'café', BIERE: 'bière',
-  THE: 'thé', JUS: 'jus', BIO: 'bio', ROTI: 'rôti', TRANCH: 'tranches', TR: 'tranches', GDE: 'grande', PTE: 'petite', PTS: 'petits', PT: 'petit',
+  THE: 'thé', CANTON: 'cantonais', CANTONAIS: 'cantonais', AVO: 'avoine', AVOI: 'avoine', AOP: 'AOP', AOC: 'AOC', IGP: 'IGP',
+  LR: 'label rouge', JUS: 'jus', BIO: 'bio', ROTI: 'rôti', TRANCH: 'tranches', TR: 'tranches', GDE: 'grande', PTE: 'petite', PTS: 'petits', PT: 'petit',
 };
 
 /** Conditionnements : utiles pour la caisse, pas pour le nom du produit. */
@@ -111,13 +112,19 @@ const PHRASES: [RegExp, string][] = [
   [/\bPL(EIN)?\.?\s?AIR\b/g, 'plein air'],
   [/\bH\.?\s?VERTS?\b/g, 'haricots verts'],
   [/\bJUS D.?ORANGE\b/g, "jus d'orange"],
+  [/\bPATES?\s+FEUIL\w*/g, 'pâte feuilletée'],
+  [/\bPATES?\s+BRIS\w*/g, 'pâte brisée'],
+  [/\bPATES?\s+SABL\w*/g, 'pâte sablée'],
   // « SAUC » seul = saucisses, mais « SAUC TOMAT » = sauce tomate.
   [/\bS(?:AU)?CE?\s+TOMA?T?\w*\b/g, 'sauce tomate'],
 ];
 
+/** Petits mots français à garder (« pain DE mie »). */
+const SMALL_WORDS = new Set(['DE', 'DU', 'LA', 'LE', 'AU', 'EN', 'ET']);
+
 /** Marques de distributeur et mentions sans intérêt pour reconnaître le produit. */
 const NOISE = new Set(['CRF', 'CARREF', 'CARREFOUR', 'AUCHAN', 'LECLERC', 'MQE', 'MARQUE', 'REPERE', 'MONOPRIX', 'MONOP', 'LIDL', 'NETTO',
-  'CASINO', 'PP', 'NO', 'NAME', 'ECO', 'PLUS', 'U', 'INTERMARCHE', 'ITM', 'FRANPRIX', 'CLASSIC', 'PROMO', 'LOT', 'X']);
+  'CASINO', 'FQC', 'QC', 'PP', 'NO', 'NAME', 'ECO', 'PLUS', 'U', 'INTERMARCHE', 'ITM', 'FRANPRIX', 'CLASSIC', 'PROMO', 'LOT', 'X']);
 
 /** « BLC POULET » → « blanc poulet » ; « LAIT 1/2 ECR » → « lait demi-écrémé ». */
 export function expandLabel(label: string): string {
@@ -139,6 +146,8 @@ export function expandLabel(label: string): string {
     if (ph) kept.push(phrases[Number(ph[1])]!);
     else if (BRANDS[raw]) brand = BRANDS[raw]!;
     else if (NOISE.has(raw) || /\d/.test(raw) || raw.length === 1) continue;
+    // Sigles de 2 lettres inconnus (« PD », « VE », « SS ») : illisibles, on les retire ; les petits mots restent.
+    else if (raw.length === 2 && !ABBREVIATIONS[raw] && !SMALL_WORDS.has(raw)) continue;
     else kept.push(ABBREVIATIONS[raw] ?? completeWord(raw) ?? raw.toLowerCase());
   }
   let words = kept.join(' ').split(' ').filter(Boolean);
@@ -192,8 +201,8 @@ export interface ReceiptMatch {
 const KEYWORDS: [RegExp, CategoryId][] = [
   [/\bpommes? de terre\b/, 'legumes'],
   [/\b(surgele|glace|congele|bac)\b/, 'surgeles'],
-  [/\b(jus|eau|soda|cola|biere|vin|sirop|limonade|cafe|the|tisane|boisson|nectar|pepsi|coca|fanta|orangina|sprite|schweppes|oasis|perrier|evian|cristaline|volvic|badoit|vittel|biere)\b/, 'boissons'],
-  [/\b(fromage|comte|emmental|camembert|brie|chevre|mozzarella|parmesan|raclette|roquefort|gruyere|coulommiers|reblochon|feta)\b/, 'fromage'],
+  [/\b(jus|eau|soda|cola|biere|vin|sirop|limonade|cafe|the|tisane|boisson|nectar|pepsi|coca|fanta|orangina|sprite|schweppes|oasis|perrier|evian|cristaline|volvic|badoit|vittel|biere|barista|boisson vegetale)\b/, 'boissons'],
+  [/\b(fromage|comte|emmental|camembert|brie|chevre|mozzarella|parmesan|raclette|roquefort|gruyere|coulommiers|reblochon|feta|cantal|tomme|morbier|munster|maroilles|beaufort|bleu d auvergne|saint nectaire|mimolette|gouda|cheddar|burrata|ricotta|mascarpone)\b/, 'fromage'],
   [/\b(yaourt|yaourts|lait|creme|beurre|skyr|petit suisse|dessert|fromage blanc|kefir)\b/, 'laitier'],
   [/\boeufs?\b/, 'oeufs'],
   [/\b(poulet|dinde|boeuf|porc|veau|agneau|steak|jambon|lardons|saucisses?|viande|hache|escalope|roti|merguez|chorizo|saucisson|chipolatas|rillettes|pate de campagne|cordon bleu|nuggets)\b/, 'viande'],
@@ -283,7 +292,8 @@ export function matchReceiptLabel(label: string, ctx: { aliases: Map<string, Rec
     const name = term && words(term) > words(expanded) ? term : expanded;
     // Emplacement des produits frais courants (pommes de terre au placard, pas au frigo).
     const head = headCategory(expanded);
-    const category = head && ['fruits', 'legumes', 'conserves'].includes(ing.category) ? head : ing.category;
+    // « Barista avoine » : une boisson, même si l'avoine seule est rangée à l'épicerie.
+    const category = head && (head === 'boissons' || ['fruits', 'legumes', 'conserves'].includes(ing.category)) ? head : ing.category;
     return { name: capitalize(name), category, ingredientId: ing.id, source: 'ingredient', location: preset?.location ?? null, unit: null };
   }
 

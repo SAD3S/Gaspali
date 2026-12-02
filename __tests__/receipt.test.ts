@@ -169,7 +169,7 @@ describe('correspondance des libellés', () => {
     ['CREME FRAICHE EPAISSE', 'Crème fraîche épaisse', 'laitier', 'creme'],
     ['EMMENTAL RAPE', 'Emmental râpé', 'fromage', 'fromage_rape'],
     ['PDT', 'Pommes de terre', 'legumes', 'pomme_de_terre'],
-    ['JB SUP DD', 'Jambon supérieur dd', 'viande', 'jambon'],
+    ['JB SUP DD', 'Jambon supérieur', 'viande', 'jambon'],
     ['BANANES', 'Bananes', 'fruits', 'banane'],
   ])('%s → %s', (label, name, category, ingredientId) => {
     expect(matchReceiptLabel(label, none)).toMatchObject({ name, category, ingredientId, source: 'ingredient' });
@@ -288,5 +288,30 @@ describe('noms et rayons : pièges courants', () => {
     const r = m(label);
     expect(r.name).toBe(name);
     if (cat) expect(r.category).toBe(cat);
+  });
+});
+
+describe('noms et rayons : retours du 2 décembre', () => {
+  const none = { aliases: new Map(), products: [] };
+  const m = (l: string) => matchReceiptLabel(splitPack(l).label, none);
+  it.each([
+    ['CAMEMBERT PD 250G', 'Camembert', 'fromage'],
+    ['REBLOCHON AOP 450G', 'Reblochon AOP', 'fromage'],
+    ['DP RIZ CANTON 250G', 'Riz cantonais', null],
+    ['NUGGETS VE 210G', 'Nuggets', 'viande'],
+    ['PATES FEUIL SS 280G', 'Pâte feuilletée', null],
+    ['CHAMPIGNONS FQC', 'Champignons', 'legumes'],
+    ['BARISTA AVO BIO 1L', 'Barista avoine bio', 'boissons'],
+    ['CANTAL JEUNE', 'Cantal jeune', 'fromage'],
+    ['PAIN DE MIE', 'Pain de mie', 'boulangerie'],
+  ])('%s → %s', (label, name, cat) => {
+    const r = m(label);
+    expect(r.name).toBe(name);
+    if (cat) expect(r.category).toBe(cat);
+  });
+
+  it('légumes vendus en cl : bocal au placard', () => {
+    const [l] = buildReview(parseReceipt(['HARICOTS VT XF 72CL 1,99', 'TOTAL 1,99']), none);
+    expect(l).toMatchObject({ category: 'conserves', location: 'placard', quantity: 72, unit: 'cl' });
   });
 });
