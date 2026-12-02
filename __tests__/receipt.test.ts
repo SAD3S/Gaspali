@@ -244,3 +244,25 @@ describe('écran de revue', () => {
     expect(estimateExpiry('viande', 'frigo', new Date(2026, 10, 15), now)).toEqual(new Date(2026, 10, 24));
   });
 });
+
+describe('noms lisibles pour les libellés de ticket abîmés', () => {
+  it.each([
+    ['6X250G+3GT MACARON', 'macaroni'],
+    ['COMPO POMME S', 'compote pomme'],
+    ['BQ CHAMPIGNONS', 'champignons'],
+    ['COURGETTE FILET 1K', 'courgette'],
+    ['HARICOTS VT XF M', 'haricots verts extra-fins'],
+    ['AOSTE F&F SER 6T+3', 'jambon cru serrano Aoste'],
+    ['PANZANI COQUIL', 'coquillettes Panzani'],
+    ['PANZANI', 'pâtes Panzani'],
+    ['CHAMPIG PARIS', 'champignons paris'],
+  ])('%s → %s', (label, expected) => {
+    expect(expandLabel(label)).toBe(expected);
+  });
+
+  it('enlève promotions et contenance avant de lire le libellé', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { splitPack } = require('@/domain/receipt');
+    expect(splitPack('6X250G+3GT MACARON')).toEqual({ label: 'MACARON', pack: { count: 6, size: { quantity: 250, unit: 'g' } } });
+  });
+});

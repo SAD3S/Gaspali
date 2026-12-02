@@ -145,7 +145,8 @@ function sizeOf(n: string, u: string): Pack['size'] {
  * « LAIT 1/2 ECR 1L » → 1 × 1 L ; « OEUFS X12 » → 12.
  */
 export function splitPack(raw: string): { label: string; pack: Pack | null } {
-  let s = ` ${upperAscii(raw)} `;
+  // Promotions collées au libellé (« 6X250G+3GT », « +2 OFFERTS ») : sans intérêt pour le produit.
+  let s = ` ${upperAscii(raw)} `.replace(/\+\s?\d+\s?(?:GT|G\.T|GRAT\w*|OFF\w*)?(?=\s)/g, ' ');
   let count = 1;
   let size: Pack['size'] = null;
   let found = false;

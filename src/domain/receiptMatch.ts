@@ -33,7 +33,67 @@ const ABBREVIATIONS: Record<string, string> = {
   MOUT: 'moutarde', MAYO: 'mayonnaise', KETCH: 'ketchup', CHOCO: 'chocolat', CHOC: 'chocolat', BISC: 'biscuits', CEREAL: 'céréales',
   CONFIT: 'confiture', CONF: 'confiture', SURG: 'surgelé', SURGEL: 'surgelé', PIZZ: 'pizza', QUICH: 'quiche', LASAG: 'lasagnes',
   VELOUT: 'velouté', GAZ: 'gazeuse', MIN: 'minérale', BTE: 'boîte', BT: 'boîte', BTL: 'bouteille', PQT: 'paquet', BARQ: 'barquette',
+  BQ: 'barquette', COMPO: 'compote', VT: 'verts', XF: 'extra-fins', EF: 'extra-fins', XFIN: 'extra-fins', FINS: 'fins', SER: 'serrano',
+  SERR: 'serrano', MACAR: 'macaroni', TORS: 'torsades', FUSIL: 'fusilli', RIGAT: 'rigatoni', CORNICH: 'cornichons',
+  JUS: 'jus', BIO: 'bio', ROTI: 'rôti', TRANCH: 'tranches', TR: 'tranches', GDE: 'grande', PTE: 'petite', PTS: 'petits', PT: 'petit',
 };
+
+/** Conditionnements : utiles pour la caisse, pas pour le nom du produit. */
+const PACKAGING = new Set(['barquette', 'sachet', 'boîte', 'bouteille', 'paquet', 'lot', 'pack', 'filet', 'bocal', 'brique']);
+
+/**
+ * Marques sans nom de produit (« AOSTE F&F SER ») : on ajoute le type de produit qu'elles vendent
+ * le plus souvent, et la marque reste à la fin du nom.
+ */
+const BRANDS: Record<string, { name: string; type: string }> = {
+  AOSTE: { name: 'Aoste', type: 'jambon cru' }, HERTA: { name: 'Herta', type: 'jambon' }, FLEURY: { name: 'Fleury Michon', type: 'jambon' },
+  MADRANGE: { name: 'Madrange', type: 'jambon' }, CHARAL: { name: 'Charal', type: 'steak haché' }, BIGARD: { name: 'Bigard', type: 'viande' },
+  PRESIDENT: { name: 'Président', type: 'fromage' }, BRIDEL: { name: 'Bridel', type: 'fromage' }, LACTEL: { name: 'Lactel', type: 'lait' },
+  CANDIA: { name: 'Candia', type: 'lait' }, YOPLAIT: { name: 'Yoplait', type: 'yaourts' }, DANONE: { name: 'Danone', type: 'yaourts' },
+  PANZANI: { name: 'Panzani', type: 'pâtes' }, BARILLA: { name: 'Barilla', type: 'pâtes' }, LUSTUCRU: { name: 'Lustucru', type: 'pâtes' },
+  BONDUELLE: { name: 'Bonduelle', type: 'légumes' }, DAUCY: { name: "D'aucy", type: 'légumes' }, CASSEGRAIN: { name: 'Cassegrain', type: 'légumes' },
+  HARRYS: { name: 'Harrys', type: 'pain de mie' }, JACQUET: { name: 'Jacquet', type: 'pain de mie' }, LESIEUR: { name: 'Lesieur', type: 'huile' },
+  PUGET: { name: 'Puget', type: "huile d'olive" }, AMORA: { name: 'Amora', type: 'moutarde' }, MAILLE: { name: 'Maille', type: 'moutarde' },
+  FINDUS: { name: 'Findus', type: 'surgelés' }, SAUPIQUET: { name: 'Saupiquet', type: 'thon' }, BUITONI: { name: 'Buitoni', type: 'pizza' },
+  SODEBO: { name: 'Sodebo', type: 'plat préparé' }, MARIE: { name: 'Marie', type: 'plat préparé' }, TIPIAK: { name: 'Tipiak', type: 'semoule' },
+};
+
+/** Mots de produits alimentaires (pour compléter les mots tronqués par la caisse : « MACARON » → macaroni). */
+const EXTRA_WORDS = [
+  'macaroni', 'coquillettes', 'torsades', 'fusilli', 'penne', 'rigatoni', 'spaghetti', 'tagliatelles', 'farfalle', 'lasagnes', 'gnocchi',
+  'raviolis', 'cornichons', 'champignons', 'compote', 'confiture', 'saucisson', 'chipolatas', 'merguez', 'rillettes', 'clémentines',
+  'mandarines', 'nectarines', 'framboises', 'myrtilles', 'brioche', 'croissants', 'madeleines', 'biscottes', 'céréales', 'yaourts',
+  'camembert', 'mozzarella', 'emmental', 'parmesan', 'roquefort', 'reblochon', 'raclette', 'gruyère', 'mascarpone', 'ricotta',
+  'serrano', 'jambon', 'lardons', 'escalope', 'courgettes', 'aubergines', 'poivrons', 'concombre', 'épinards', 'haricots', 'brocolis',
+];
+
+let vocabulary: Map<string, string> | null = null;
+/** Vocabulaire (sans accents → avec accents) : ingrédients, abréviations, produits frais et mots courants. */
+function vocab(): Map<string, string> {
+  if (vocabulary) return vocabulary;
+  const words = new Map<string, string>();
+  const add = (text: string) => {
+    for (const w of text.split(/[\s'’-]+/)) if (w.length >= 4) words.set(asciiLower(w), w.toLowerCase());
+  };
+  for (const ing of Object.values(INGREDIENTS_BY_ID)) [ing.name, ...ing.synonyms].forEach(add);
+  Object.values(ABBREVIATIONS).forEach(add);
+  FRESH_PRESETS.forEach((p) => add(p.name));
+  EXTRA_WORDS.forEach(add);
+  vocabulary = words;
+  return words;
+}
+
+/** Mot tronqué par la caisse (« CHAMPIG », « MACARON ») → mot complet s'il n'y a qu'une possibilité. */
+function completeWord(token: string): string | null {
+  const t = token.toLowerCase();
+  const v = vocab();
+  if (t.length < 4 || v.has(t)) return null;
+  const candidates = [...v.keys()].filter((w) => w.startsWith(t));
+  if (!candidates.length) return null;
+  const shortest = candidates.reduce((a, b) => (b.length < a.length ? b : a));
+  // Plusieurs formes du même mot (« courgette », « courgettes ») : la plus courte ; sinon ambigu.
+  return candidates.every((c) => c.startsWith(shortest)) ? v.get(shortest)! : null;
+}
 
 /** Groupes de mots à développer avant le découpage en jetons. */
 const PHRASES: [RegExp, string][] = [
@@ -59,14 +119,28 @@ export function expandLabel(label: string): string {
       return ` PHRASE${phrases.length - 1} `;
     });
   }
+  // Promotions (« +3GT ») et contenances collées (« 6X250G », « 1K », « 6T ») ne font pas partie du nom.
+  s = s.replace(/\+\s?\d+\s?(?:GT|G\.T|GRAT\w*|OFF\w*)?/g, ' ');
   const kept: string[] = [];
-  for (const raw of s.split(/[\s.,/'’-]+/)) {
+  let brand: { name: string; type: string } | null = null;
+  for (const raw of s.split(/[\s.,/'’+&()*%-]+/)) {
     if (!raw) continue;
     const ph = /^PHRASE(\d+)$/.exec(raw);
     if (ph) kept.push(phrases[Number(ph[1])]!);
-    else if (!NOISE.has(raw) && !/^\d+$/.test(raw)) kept.push(ABBREVIATIONS[raw] ?? raw.toLowerCase());
+    else if (BRANDS[raw]) brand = BRANDS[raw]!;
+    else if (NOISE.has(raw) || /\d/.test(raw) || raw.length === 1) continue;
+    else kept.push(ABBREVIATIONS[raw] ?? completeWord(raw) ?? raw.toLowerCase());
   }
-  return kept.join(' ').replace(/\s+/g, ' ').trim();
+  let words = kept.join(' ').split(' ').filter(Boolean);
+  // « Filet » de courgettes = un sac ; « filet » de poulet ou de poisson reste.
+  const fresh = KEYWORDS.some(([re, cat]) => (cat === 'legumes' || cat === 'fruits') && re.test(asciiLower(words.join(' '))));
+  const meat = /\b(poulet|dinde|boeuf|porc|saumon|cabillaud|poisson|mignon)\b/.test(asciiLower(words.join(' ')));
+  words = words.filter((w) => !PACKAGING.has(w) || (w === 'filet' && meat && !fresh));
+  if (brand) {
+    const known = words.length > 0 && (resolveIngredient(words.join(' ')) || KEYWORDS.some(([re]) => re.test(asciiLower(words.join(' ')))));
+    words = [...(known ? [] : brand.type.split(' ')), ...words, brand.name];
+  }
+  return words.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 /** Clé d'apprentissage d'un libellé : insensible à la casse, aux accents, aux marques et aux quantités. */
