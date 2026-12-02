@@ -187,3 +187,32 @@ describe('frise des 7 jours', () => {
     expect(f[0].key).toBe('2026-11-27');
   });
 });
+
+describe('unités et quantités', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { changeUnit, formatNumber, roundForUnit } = require('@/domain/quantity');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { consumePartially } = require('@/domain/inventory');
+  it('convertit en changeant d’unité', () => {
+    expect(changeUnit(250, 'g', 'kg')).toBe(0.25);
+    expect(changeUnit(1.08, 'kg', 'g')).toBe(1080);
+    expect(changeUnit(1.5, 'L', 'cl')).toBe(150);
+    expect(changeUnit(33, 'cl', 'L')).toBe(0.33);
+    expect(changeUnit(2, 'pièce', 'pot')).toBe(2);
+    expect(changeUnit(2, 'pièce', 'g')).toBe(250); // pas de conversion possible : valeur plausible
+    expect(changeUnit(500, 'g', 'pièce')).toBe(1);
+  });
+  it('affiche une fraction seulement quand c’en est vraiment une', () => {
+    expect(formatNumber(0.5)).toBe('½');
+    expect(formatNumber(0.54)).toBe('0,54');
+    expect(formatNumber(1.75)).toBe('1¾');
+    expect(formatNumber(1.08)).toBe('1,08');
+  });
+  it('« J’en ai utilisé une partie » arrondit selon l’unité', () => {
+    expect(roundForUnit(812.6, 'g')).toBe(813);
+    expect(roundForUnit(0.537, 'kg')).toBe(0.54);
+    expect(roundForUnit(2.6, 'pièce')).toBe(2.5);
+    expect(consumePartially({ quantity: 1.08, unit: 'kg' }, 0.54)).toEqual({ remaining: 0.54, consumed: 0.54, finished: false });
+    expect(consumePartially({ quantity: 250, unit: 'g' }, 125)).toEqual({ remaining: 125, consumed: 125, finished: false });
+  });
+});

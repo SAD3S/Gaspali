@@ -1,7 +1,7 @@
 import { addDays, daysBetween, startOfDay } from './dates';
 import { computeFreshness, urgencyRank, type DateType, type Freshness } from './freshness';
 import { defaultShelfDays, getCategory, type Location } from './categories';
-import { roundQuarter } from './quantity';
+import { roundForUnit } from './quantity';
 
 export type ItemStatus = 'en_stock' | 'consomme' | 'jete';
 
@@ -144,9 +144,10 @@ export interface PartialConsumption {
 }
 
 /** Consommation partielle : on indique ce qu'il reste (en quantité). */
-export function consumePartially(item: Pick<Item, 'quantity'>, remaining: number): PartialConsumption {
-  const r = Math.max(0, Math.min(item.quantity, roundQuarter(remaining)));
-  return { remaining: r, consumed: roundQuarter(item.quantity - r), finished: r === 0 };
+export function consumePartially(item: Pick<Item, 'quantity'> & { unit?: string | null }, remaining: number): PartialConsumption {
+  const unit = item.unit ?? null;
+  const r = Math.max(0, Math.min(item.quantity, roundForUnit(remaining, unit)));
+  return { remaining: r, consumed: roundForUnit(item.quantity - r, unit), finished: r === 0 };
 }
 
 /** Raccourcis « il en reste » : ¾, ½, ¼ de la quantité actuelle. */

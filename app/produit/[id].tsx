@@ -14,7 +14,7 @@ import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/do
 import { formatLongDate, relativeDayLabel, daysBetween } from '@/domain/dates';
 import { computeFreshness } from '@/domain/freshness';
 import { defaultExpiry, formatDuration, freezerExtension, normalizeText, remainingOptions, thawPlan } from '@/domain/inventory';
-import { formatQuantity, roundQuarter, stepFor } from '@/domain/quantity';
+import { formatQuantity, roundForUnit, stepFor } from '@/domain/quantity';
 import { roundForDisplay } from '@/domain/units';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { ItemForm } from '@/features/inventory/ItemForm';
@@ -254,7 +254,7 @@ export default function Produit() {
                 label="J’en ai utilisé une partie"
                 variant="soft"
                 onPress={() => {
-                  setRemaining(roundQuarter(item.quantity / 2) || 0);
+                  setRemaining(roundForUnit(item.quantity / 2, item.unit) || 0);
                   setPartialOpen(true);
                 }}
                 style={styles.flex}
@@ -336,7 +336,7 @@ export default function Produit() {
           <Text variant="title2">Il en reste combien ?</Text>
           <View style={styles.wrap}>
             {remainingOptions(item.quantity).map((o) => (
-              <Button key={o.label} label={o.label} variant={remaining === roundQuarter(o.value) ? 'primary' : 'outline'} onPress={() => setRemaining(roundQuarter(o.value))} />
+              <Button key={o.label} label={o.label} variant={remaining === roundForUnit(o.value, item.unit) ? 'primary' : 'outline'} onPress={() => setRemaining(roundForUnit(o.value, item.unit))} />
             ))}
           </View>
           <View style={styles.between}>
@@ -345,7 +345,7 @@ export default function Produit() {
               label="quantité restante"
               value={remaining}
               min={0}
-              step={item.quantity <= 1 ? 0.25 : stepFor(item.unit)}
+              step={item.unit === 'kg' || item.unit === 'L' ? (item.quantity <= 1 ? 0.05 : 0.1) : item.quantity <= 1 ? 0.25 : stepFor(item.unit)}
               format={(q) => formatQuantity(q, item.unit)}
               onChange={(q) => setRemaining(Math.min(item.quantity, q))}
             />

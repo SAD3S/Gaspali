@@ -9,6 +9,8 @@
 
 ## Nouveautés à tester
 
+- **Unités** : changer g ↔ kg ou cl ↔ L convertit la quantité (250 g → 0,25 kg) au lieu de la remettre à 1 ;
+  « J'en ai utilisé une partie » et l'affichage suivent (0,54 kg n'est plus affiché « ½ kg »).
 - **Prix plus justes dans les courses** : quand plusieurs produits correspondent (« viande hachée »), le prix du
   milieu de tes achats ; touche le prix pour voir d'où il vient et choisir un produit précis.
 - **« Ajouter aux courses »** sur la fiche d'un produit (lié à ce produit, donc avec son prix).

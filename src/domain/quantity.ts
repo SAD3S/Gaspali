@@ -12,10 +12,35 @@ export function roundQuarter(n: number): number {
 
 export function formatNumber(n: number): string {
   const r = roundQuarter(n);
-  const whole = Math.floor(r);
-  const frac = FRACTIONS[(r - whole).toFixed(2).replace(/0$/, '')];
-  if (frac) return whole === 0 ? frac : `${whole}${frac}`;
+  // Fraction seulement si c'est vraiment un quart, une moitié… (0,54 kg reste « 0,54 », pas « ½ »).
+  if (Math.abs(n - r) < 0.005) {
+    const whole = Math.floor(r);
+    const frac = FRACTIONS[(r - whole).toFixed(2).replace(/0$/, '')];
+    if (frac) return whole === 0 ? frac : `${whole}${frac}`;
+  }
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100).replace('.', ',');
+}
+
+/** Arrondi adapté à l'unité : au gramme ou au centilitre, au centième de kg ou de litre, au quart sinon. */
+export function roundForUnit(q: number, unit: string | null): number {
+  if (unit === 'g' || unit === 'cl' || unit === 'ml') return Math.round(q);
+  if (unit === 'kg' || unit === 'L') return Math.round(q * 100) / 100;
+  return roundQuarter(q);
+}
+
+const MASS: Record<string, number> = { g: 1, kg: 1000 };
+const VOLUME: Record<string, number> = { ml: 1, cl: 10, L: 1000 };
+
+/**
+ * Changement d'unité d'un produit : on convertit quand c'est possible (250 g → 0,25 kg, 1 L → 100 cl) ;
+ * entre familles différentes (pièce ↔ g), une valeur plausible pour la nouvelle unité.
+ */
+export function changeUnit(quantity: number, from: string, to: string): number {
+  if (from === to) return quantity;
+  if (MASS[from] && MASS[to]) return roundForUnit((quantity * MASS[from]!) / MASS[to]!, to);
+  if (VOLUME[from] && VOLUME[to]) return roundForUnit((quantity * VOLUME[from]!) / VOLUME[to]!, to);
+  if (!MASS[from] && !VOLUME[from] && !MASS[to] && !VOLUME[to]) return quantity; // 2 pièces → 2 pots
+  return to === 'g' ? 250 : to === 'cl' ? 20 : to === 'ml' ? 200 : 1;
 }
 
 /** « 2 filets », « 300 g », « ½ pot », « 1 » (unité « pièce » masquée au singulier). */

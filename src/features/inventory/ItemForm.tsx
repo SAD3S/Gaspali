@@ -8,7 +8,7 @@ import { LOCATION_LABELS, LOCATIONS, type Location } from '@/domain/categories';
 import { applyShortcut, DATE_SHORTCUTS, daysBetween, formatLongDate, type DateShortcut } from '@/domain/dates';
 import type { DateType } from '@/domain/freshness';
 import { parsePrice, priceInput, type PriceHint } from '@/domain/prices';
-import { formatNumber, formatQuantity, stepFor } from '@/domain/quantity';
+import { changeUnit, formatNumber, formatQuantity, stepFor } from '@/domain/quantity';
 import { formatEuros } from '@/domain/stats';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
@@ -116,9 +116,8 @@ export function ItemForm({ value, onChange, onLocationChange, onReadDate, showUn
               label={u}
               selected={value.unit === u}
               onPress={() => {
-                // Remettre une quantité cohérente quand on change d'unité.
-                const q = u === 'g' ? 250 : u === 'cl' ? 20 : 1;
-                set({ unit: u, quantity: u === value.unit ? value.quantity : q });
+                // Convertir quand c'est possible (250 g → 0,25 kg), sinon une valeur plausible.
+                set({ unit: u, quantity: changeUnit(value.quantity, value.unit, u) });
               }}
             />
           ))}
