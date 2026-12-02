@@ -27,9 +27,13 @@ export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onP
   return (
     <Swipeable
       ref={ref}
-      friction={1.5}
-      leftThreshold={90}
-      rightThreshold={90}
+      // Le glissement ne démarre qu'après 32 px bien horizontaux : un défilement un peu en biais
+      // laisse la liste défiler au lieu de tirer la carte (avant : 10 px, trop sensible).
+      dragOffsetFromLeft={32}
+      dragOffsetFromRight={-32}
+      friction={1.8}
+      leftThreshold={110}
+      rightThreshold={110}
       overshootLeft={false}
       overshootRight={false}
       containerStyle={styles.container}
