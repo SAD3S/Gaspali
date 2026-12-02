@@ -266,3 +266,27 @@ describe('noms lisibles pour les libellés de ticket abîmés', () => {
     expect(splitPack('6X250G+3GT MACARON')).toEqual({ label: 'MACARON', pack: { count: 6, size: { quantity: 250, unit: 'g' } } });
   });
 });
+
+describe('noms et rayons : pièges courants', () => {
+  const none = { aliases: new Map(), products: [] };
+  const m = (l: string) => matchReceiptLabel(splitPack(l).label, none);
+  it.each([
+    ['SAUC TOMAT', 'Sauce tomate', 'condiments'],
+    ['PATE FEUIL', 'Pâte feuilletée', null],
+    ['OEUFS PA X12', 'Œufs plein air', 'oeufs'],
+    ['HUILE OLIVE VIE', 'Huile olive vierge', 'condiments'],
+    ['CREME FRAICHE EP', 'Crème fraîche épaisse', 'laitier'],
+    ['BIERE BLONDE', 'Bière blonde', 'boissons'],
+    ['LARDONS FUMES', 'Lardons fumés', 'viande'],
+    ['JUS ORANGE 1L', 'Jus orange', 'boissons'],
+    ['COMPO POMME S', 'Compote pomme', 'epicerie_sucree'],
+    ['MACARONS FRAMB', 'Macarons framboises', 'epicerie_sucree'],
+    ['PEPSI MAX', 'Pepsi max', 'boissons'],
+    ['CORDON BLEU X2', 'Cordon bleu', 'viande'],
+    ['POMMES DE TERRE 2KG', 'Pommes de terre', 'legumes'],
+  ])('%s → %s', (label, name, cat) => {
+    const r = m(label);
+    expect(r.name).toBe(name);
+    if (cat) expect(r.category).toBe(cat);
+  });
+});

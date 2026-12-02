@@ -35,7 +35,9 @@ const ABBREVIATIONS: Record<string, string> = {
   VELOUT: 'velouté', GAZ: 'gazeuse', MIN: 'minérale', BTE: 'boîte', BT: 'boîte', BTL: 'bouteille', PQT: 'paquet', BARQ: 'barquette',
   BQ: 'barquette', COMPO: 'compote', VT: 'verts', XF: 'extra-fins', EF: 'extra-fins', XFIN: 'extra-fins', FINS: 'fins', SER: 'serrano',
   SERR: 'serrano', MACAR: 'macaroni', TORS: 'torsades', FUSIL: 'fusilli', RIGAT: 'rigatoni', CORNICH: 'cornichons',
-  JUS: 'jus', BIO: 'bio', ROTI: 'rôti', TRANCH: 'tranches', TR: 'tranches', GDE: 'grande', PTE: 'petite', PTS: 'petits', PT: 'petit',
+  FUMES: 'fumés', PA: 'plein air', EP: 'épaisse', VIE: 'vierge', VIER: 'vierge', VIERG: 'vierge', EXT: 'extra', FEUIL: 'feuilletée',
+  FEUILL: 'feuilletée', FEUILLET: 'feuilletée', BRIS: 'brisée', SABL: 'sablée', PQ: 'papier toilette', SCE: 'sauce', CAFE: 'café', BIERE: 'bière',
+  THE: 'thé', JUS: 'jus', BIO: 'bio', ROTI: 'rôti', TRANCH: 'tranches', TR: 'tranches', GDE: 'grande', PTE: 'petite', PTS: 'petits', PT: 'petit',
 };
 
 /** Conditionnements : utiles pour la caisse, pas pour le nom du produit. */
@@ -64,6 +66,7 @@ const EXTRA_WORDS = [
   'raviolis', 'cornichons', 'champignons', 'compote', 'confiture', 'saucisson', 'chipolatas', 'merguez', 'rillettes', 'clémentines',
   'mandarines', 'nectarines', 'framboises', 'myrtilles', 'brioche', 'croissants', 'madeleines', 'biscottes', 'céréales', 'yaourts',
   'camembert', 'mozzarella', 'emmental', 'parmesan', 'roquefort', 'reblochon', 'raclette', 'gruyère', 'mascarpone', 'ricotta',
+  'café', 'bière', 'blonde', 'blanche', 'vierge', 'feuilletée', 'brisée', 'sablée', 'nuggets', 'cordon',
   'serrano', 'jambon', 'lardons', 'escalope', 'courgettes', 'aubergines', 'poivrons', 'concombre', 'épinards', 'haricots', 'brocolis',
 ];
 
@@ -87,12 +90,17 @@ function vocab(): Map<string, string> {
 function completeWord(token: string): string | null {
   const t = token.toLowerCase();
   const v = vocab();
-  if (t.length < 4 || v.has(t)) return null;
+  if (t.length < 4) return null;
+  // Mot complet : on remet seulement les accents (« CAFE » → café).
+  if (v.has(t)) return v.get(t)!;
   const candidates = [...v.keys()].filter((w) => w.startsWith(t));
   if (!candidates.length) return null;
   const shortest = candidates.reduce((a, b) => (b.length < a.length ? b : a));
   // Plusieurs formes du même mot (« courgette », « courgettes ») : la plus courte ; sinon ambigu.
-  return candidates.every((c) => c.startsWith(shortest)) ? v.get(shortest)! : null;
+  if (!candidates.every((c) => c.startsWith(shortest))) return null;
+  const full = v.get(shortest)!;
+  // Seul un « s » ou un « x » manque : le mot n'était pas tronqué, on garde le singulier (« BLONDE » ≠ blondes).
+  return shortest === `${t}s` || shortest === `${t}x` ? full.slice(0, -1) : full;
 }
 
 /** Groupes de mots à développer avant le découpage en jetons. */
@@ -103,6 +111,8 @@ const PHRASES: [RegExp, string][] = [
   [/\bPL(EIN)?\.?\s?AIR\b/g, 'plein air'],
   [/\bH\.?\s?VERTS?\b/g, 'haricots verts'],
   [/\bJUS D.?ORANGE\b/g, "jus d'orange"],
+  // « SAUC » seul = saucisses, mais « SAUC TOMAT » = sauce tomate.
+  [/\bS(?:AU)?CE?\s+TOMA?T?\w*\b/g, 'sauce tomate'],
 ];
 
 /** Marques de distributeur et mentions sans intérêt pour reconnaître le produit. */
@@ -182,18 +192,18 @@ export interface ReceiptMatch {
 const KEYWORDS: [RegExp, CategoryId][] = [
   [/\bpommes? de terre\b/, 'legumes'],
   [/\b(surgele|glace|congele|bac)\b/, 'surgeles'],
-  [/\b(jus|eau|soda|cola|biere|vin|sirop|limonade|cafe|the|tisane|boisson|nectar)\b/, 'boissons'],
+  [/\b(jus|eau|soda|cola|biere|vin|sirop|limonade|cafe|the|tisane|boisson|nectar|pepsi|coca|fanta|orangina|sprite|schweppes|oasis|perrier|evian|cristaline|volvic|badoit|vittel|biere)\b/, 'boissons'],
   [/\b(fromage|comte|emmental|camembert|brie|chevre|mozzarella|parmesan|raclette|roquefort|gruyere|coulommiers|reblochon|feta)\b/, 'fromage'],
   [/\b(yaourt|yaourts|lait|creme|beurre|skyr|petit suisse|dessert|fromage blanc|kefir)\b/, 'laitier'],
   [/\boeufs?\b/, 'oeufs'],
-  [/\b(poulet|dinde|boeuf|porc|veau|agneau|steak|jambon|lardons|saucisses?|viande|hache|escalope|roti|merguez|chorizo|saucisson|chipolatas|rillettes|pate de campagne)\b/, 'viande'],
+  [/\b(poulet|dinde|boeuf|porc|veau|agneau|steak|jambon|lardons|saucisses?|viande|hache|escalope|roti|merguez|chorizo|saucisson|chipolatas|rillettes|pate de campagne|cordon bleu|nuggets)\b/, 'viande'],
   [/\b(saumon|cabillaud|thon|colin|crevettes|poisson|truite|sardines|maquereau|moules|surimi|lieu)\b/, 'poisson'],
   [/\b(pizza|quiche|taboule|sandwich|wrap|traiteur|lasagnes|hachis|parmentier|plat|nems|sushi)\b/, 'traiteur'],
   [/\b(pain|baguette|brioche|croissants?|viennoiseries|campagne)\b/, 'boulangerie'],
   [/\b(tomates?|carottes?|courgettes?|salade|laitue|concombre|poivrons?|oignons?|ail|echalotes?|epinards|champignons|brocoli|chou|poireaux?|haricots|aubergines?|legumes?|radis|navets?|potiron|courge|betteraves?|avocats?|celeri|fenouil|endives?|mache|roquette)\b/, 'legumes'],
   [/\b(pommes?|poires?|bananes?|oranges?|citrons?|clementines?|fraises|framboises|raisins?|kiwis?|mangues?|ananas|peches?|abricots?|melon|cerises?|fruits?|nectarines?|myrtilles)\b/, 'fruits'],
-  [/\b(chocolat|biscuits?|gateaux?|cereales|confiture|miel|sucre|bonbons?|compote|madeleines?|cookies?|tartiner|nutella)\b/, 'epicerie_sucree'],
-  [/\b(pates|spaghetti|tagliatelles|coquillettes|riz|lentilles|farine|semoule|quinoa|couscous|chips|crackers|soupe|veloute|pate)\b/, 'epicerie_salee'],
+  [/\b(chocolat|biscuits?|gateaux?|cereales|confiture|miel|sucre|bonbons?|compote|madeleines?|cookies?|tartiner|nutella|macarons|creme dessert)\b/, 'epicerie_sucree'],
+  [/\b(pates|spaghetti|tagliatelles|coquillettes|macaroni|torsades|fusilli|penne|riz|lentilles|farine|semoule|quinoa|couscous|chips|crackers|soupe|veloute|pate)\b/, 'epicerie_salee'],
   [/\b(conserve|boite|cassoulet|ravioli)\b/, 'conserves'],
   [/\b(moutarde|mayonnaise|ketchup|sauce|vinaigre|huile|epices?|sel|poivre|pesto|olive)\b/, 'condiments'],
 ];
@@ -206,6 +216,16 @@ function asciiLower(s: string): string {
 export function categoryFromKeywords(name: string): CategoryId | null {
   const plain = asciiLower(name);
   return KEYWORDS.find(([re]) => re.test(plain))?.[1] ?? null;
+}
+
+/** Produits transformés : le premier mot décide (« jus d'orange » = boisson, « compote pomme » = épicerie sucrée). */
+const HEAD_WINS = new Set<CategoryId>(['boissons', 'epicerie_sucree', 'epicerie_salee', 'condiments', 'laitier', 'traiteur', 'surgeles']);
+function headCategory(expanded: string): CategoryId | null {
+  const plain = asciiLower(expanded);
+  if (/^pommes? de terre\b/.test(plain)) return null;
+  const head = plain.split(/[\s'-]+/)[0] ?? '';
+  const cat = categoryFromKeywords(head);
+  return cat && HEAD_WINS.has(cat) ? cat : null;
 }
 
 /** Score de ressemblance entre jetons de ticket (souvent tronqués) et jetons d'un produit connu. */
@@ -262,16 +282,24 @@ export function matchReceiptLabel(label: string, ctx: { aliases: Map<string, Rec
     const words = (x: string) => x.split(/[\s-]+/).length;
     const name = term && words(term) > words(expanded) ? term : expanded;
     // Emplacement des produits frais courants (pommes de terre au placard, pas au frigo).
-    return { name: capitalize(name), category: ing.category, ingredientId: ing.id, source: 'ingredient', location: preset?.location ?? null, unit: null };
+    const head = headCategory(expanded);
+    const category = head && ['fruits', 'legumes', 'conserves'].includes(ing.category) ? head : ing.category;
+    return { name: capitalize(name), category, ingredientId: ing.id, source: 'ingredient', location: preset?.location ?? null, unit: null };
   }
 
-  if (preset) return { name: capitalize(expanded), category: preset.category, ingredientId: null, source: 'mot-cle', location: preset.location, unit: preset.unit };
+  if (preset) {
+    // « Compote pomme » contient « pomme » mais n'est pas un fruit frais : ni son rayon, ni son emplacement.
+    const head = headCategory(expanded);
+    if (head) return { name: capitalize(expanded), category: head, ingredientId: null, source: 'mot-cle', location: null, unit: null };
+    return { name: capitalize(expanded), category: preset.category, ingredientId: null, source: 'mot-cle', location: preset.location, unit: preset.unit };
+  }
 
   const plain = asciiLower(expanded);
   const kw = KEYWORDS.find(([re]) => re.test(plain));
+  const head = headCategory(expanded);
   return {
     name: capitalize(expanded || label.toLowerCase()),
-    category: kw ? kw[1] : 'autre',
+    category: head ?? (kw ? kw[1] : 'autre'),
     ingredientId: null,
     source: kw ? 'mot-cle' : 'aucun',
     location: null,
