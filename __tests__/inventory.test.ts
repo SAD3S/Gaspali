@@ -1,7 +1,9 @@
+import { isCountUnit } from '@/domain/quantity';
 import { addDays } from '@/domain/dates';
 import { defaultShelfDays } from '@/domain/categories';
 import {
   consumePartially,
+  takeOne,
   countByLocation,
   defaultExpiry,
   formatDuration,
@@ -214,5 +216,24 @@ describe('unités et quantités', () => {
     expect(roundForUnit(2.6, 'pièce')).toBe(2.5);
     expect(consumePartially({ quantity: 1.08, unit: 'kg' }, 0.54)).toEqual({ remaining: 0.54, consumed: 0.54, finished: false });
     expect(consumePartially({ quantity: 250, unit: 'g' }, 125)).toEqual({ remaining: 125, consumed: 125, finished: false });
+  });
+});
+
+describe('bouton « −1 » de l’inventaire', () => {
+  it('retire un exemplaire, sans entamer un pack de pots', () => {
+    expect(takeOne({ quantity: 4, unit: 'pot' })).toMatchObject({ remaining: 3, consumed: 1, finished: false, opensPack: false });
+  });
+  it('une tranche prise ouvre le paquet', () => {
+    expect(takeOne({ quantity: 6, unit: 'tranche' })).toMatchObject({ remaining: 5, opensPack: true });
+  });
+  it('au dernier (ou à un demi), le produit est consommé', () => {
+    expect(takeOne({ quantity: 1, unit: 'pièce' })).toMatchObject({ remaining: 0, finished: true, opensPack: false });
+    expect(takeOne({ quantity: 0.5, unit: 'pot' })).toMatchObject({ finished: true });
+  });
+  it('seules les unités au compte ont le bouton', () => {
+    expect(isCountUnit('pot')).toBe(true);
+    expect(isCountUnit('pièce')).toBe(true);
+    expect(isCountUnit('g')).toBe(false);
+    expect(isCountUnit('L')).toBe(false);
   });
 });

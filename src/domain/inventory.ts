@@ -150,6 +150,18 @@ export function consumePartially(item: Pick<Item, 'quantity'> & { unit?: string 
   return { remaining: r, consumed: roundForUnit(item.quantity - r, unit), finished: r === 0 };
 }
 
+/** Unités dont les morceaux partagent un même emballage : en prendre un ouvre le paquet. */
+const SHARED_PACK_UNITS = new Set(['tranche', 'filet']);
+
+/**
+ * Bouton « −1 » de l'inventaire : il en reste un de moins ; au dernier (ou moins), le produit est consommé.
+ * Un pot de yaourt pris dans un pack n'entame pas les autres ; une tranche de jambon, si.
+ */
+export function takeOne(item: Pick<Item, 'quantity'> & { unit?: string | null }): PartialConsumption & { opensPack: boolean } {
+  const r = consumePartially(item, item.quantity - 1);
+  return { ...r, opensPack: !r.finished && SHARED_PACK_UNITS.has(item.unit ?? '') };
+}
+
 /** Raccourcis « il en reste » : ¾, ½, ¼ de la quantité actuelle. */
 export function remainingOptions(quantity: number): { label: string; value: number }[] {
   return [

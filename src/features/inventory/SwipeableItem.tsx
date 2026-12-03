@@ -2,13 +2,15 @@ import * as Haptics from 'expo-haptics';
 import { Check, Trash2 } from 'lucide-react-native';
 import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
+// Pressable de gesture-handler : un glissement de la carte annule le toucher du bouton.
+import { Pressable } from 'react-native-gesture-handler';
 import Swipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { ProductCard, Text } from '@/components/ui';
 import type { FreshnessState } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
-import { radius } from '@/theme/tokens';
+import { MIN_TOUCH, radius } from '@/theme/tokens';
 
 interface Props {
   name: string;
@@ -19,6 +21,12 @@ interface Props {
   onPress: () => void;
   onConsumed: () => void;
   onDiscarded: () => void;
+  /** Appui long : « J'en ai pris un peu ». */
+  onLongPress?: () => void;
+  /** Unité au compte (pot, tranche…) : bouton « −1 » ; au dernier, le produit est consommé. */
+  onTakeOne?: () => void;
+  /** « 3 pots » : lu par le lecteur d'écran sur le bouton « −1 ». */
+  quantityLabel?: string;
 }
 
 /** Distance (après friction) à partir de laquelle lâcher la carte valide l'action. */
@@ -31,7 +39,7 @@ function thresholdFeedback(crossed: boolean) {
 }
 
 /** Carte d'inventaire : glisser à droite = Consommé (vert), à gauche = Jeté (rouge). */
-export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onPress, onConsumed, onDiscarded }: Props) {
+export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onPress, onConsumed, onDiscarded, onLongPress, onTakeOne, quantityLabel }: Props) {
   const { colors, freshness } = useTheme();
   const ref = useRef<SwipeableMethods>(null);
 
@@ -60,10 +68,43 @@ export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onP
         ref.current?.reset();
       }}
     >
-      <View accessibilityActions={[{ name: 'consumed', label: 'Marquer consommé' }, { name: 'discarded', label: 'Marquer jeté' }]}
-        onAccessibilityAction={(e) => (e.nativeEvent.actionName === 'consumed' ? onConsumed() : onDiscarded())}
+      <View
+        accessibilityActions={[
+          { name: 'consumed', label: 'Marquer consommé' },
+          { name: 'discarded', label: 'Marquer jeté' },
+          ...(onLongPress ? [{ name: 'partial', label: 'J’en ai pris un peu' }] : []),
+        ]}
+        onAccessibilityAction={(e) => {
+          const a = e.nativeEvent.actionName;
+          if (a === 'consumed') onConsumed();
+          else if (a === 'discarded') onDiscarded();
+          else if (a === 'partial') onLongPress?.();
+        }}
       >
-        <ProductCard name={name} subtitle={subtitle} state={state} badgeLabel={badgeLabel} imageUri={imageUri} onPress={onPress} />
+        <ProductCard
+          name={name}
+          subtitle={subtitle}
+          state={state}
+          badgeLabel={badgeLabel}
+          imageUri={imageUri}
+          onPress={onPress}
+          onLongPress={onLongPress}
+          rightInset={onTakeOne ? MIN_TOUCH + 4 : 0}
+        />
+        {/* À côté de la carte (et non dedans) : pas de bouton dans un bouton. */}
+        {onTakeOne && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`J’en ai pris un : ${name}${quantityLabel ? `, ${quantityLabel} en stock` : ''}`}
+            onPress={onTakeOne}
+            hitSlop={4}
+            style={({ pressed }) => [styles.takeOne, { backgroundColor: pressed ? colors.primary : colors.primarySoft }]}
+          >
+            {({ pressed }) => (
+              <Text variant="bodyStrong" color={pressed ? colors.onPrimary : colors.primaryText} style={styles.takeOneText}>−1</Text>
+            )}
+          </Pressable>
+        )}
       </View>
     </Swipeable>
   );
@@ -113,4 +154,6 @@ const styles = StyleSheet.create({
   container: { borderRadius: radius.tile, overflow: 'hidden' },
   action: { flex: 1, justifyContent: 'center', paddingHorizontal: 20, minWidth: 140 },
   actionInner: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  takeOne: { position: 'absolute', right: 10, top: '50%', marginTop: -MIN_TOUCH / 2, width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  takeOneText: { fontSize: 16 },
 });

@@ -1,11 +1,15 @@
+import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Plus, Search, SlidersHorizontal, Check } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Chip, Text, useSnackbar } from '@/components/ui';
-import { setStatus } from '@/db/inventoryRepo';
-import { queryInventory, SORT_LABELS, type LocationFilter, type SortKey } from '@/domain/inventory';
+import { consumePart, setStatus } from '@/db/inventoryRepo';
+import type { InventoryRow } from '@/db/schema';
+import { queryInventory, SORT_LABELS, takeOne, type Item, type LocationFilter, type SortKey } from '@/domain/inventory';
+import { formatQuantity, isCountUnit } from '@/domain/quantity';
+import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
 import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory } from '@/features/inventory/hooks';
 import { useReservations } from '@/features/recipes/hooks';
@@ -37,6 +41,20 @@ export default function Inventaire() {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('date');
   const [sortOpen, setSortOpen] = useState(false);
+  // Appui long sur une carte : « J'en ai pris un peu ».
+  const [partial, setPartial] = useState<Item | null>(null);
+
+  /** Bouton « −1 » : un de moins ; au dernier, le produit est consommé. */
+  const onTakeOne = (item: Item & { row: InventoryRow }) => {
+    const r = takeOne(item);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (r.finished) {
+      snackbar.show(finishMessage(item.name, 'consomme', item.row), setStatus(item.id, 'consomme'));
+      return;
+    }
+    const undo = consumePart(item.id, r.remaining, { open: r.opensPack });
+    snackbar.show(`${item.name} : il en reste ${formatQuantity(r.remaining, item.unit)}`, undo);
+  };
 
   const list = useMemo(() => queryInventory(items, { location: filter, search: query, sort }), [items, filter, query, sort]);
 
@@ -110,6 +128,12 @@ export default function Inventaire() {
             onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
             onConsumed={() => snackbar.show(finishMessage(item.name, 'consomme', item.row), setStatus(item.id, 'consomme'))}
             onDiscarded={() => snackbar.show(finishMessage(item.name, 'jete', item.row), setStatus(item.id, 'jete'))}
+            onTakeOne={isCountUnit(item.unit) ? () => onTakeOne(item) : undefined}
+            quantityLabel={formatQuantity(item.quantity, item.unit)}
+            onLongPress={() => {
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+              setPartial(item);
+            }}
           />
         )}
         ListEmptyComponent={
@@ -126,10 +150,21 @@ export default function Inventaire() {
         ListFooterComponent={
           list.length > 0 ? (
             <Text variant="label" tone="secondary" style={[styles.center, { marginTop: 16 }]}>
-              Glisse une carte vers la droite si tu l’as consommée, vers la gauche si tu l’as jetée.
+              Glisse une carte vers la droite si tu l’as consommée, vers la gauche si tu l’as jetée. Appui long : tu en as pris un peu.
             </Text>
           ) : undefined
         }
+      />
+
+      <PartialConsumeSheet
+        item={partial}
+        onClose={() => setPartial(null)}
+        onConfirm={(remaining) => {
+          if (!partial) return;
+          const undo = consumePart(partial.id, remaining);
+          snackbar.show(remaining === 0 ? `${partial.name} : consommé` : `${partial.name} : il en reste ${formatQuantity(remaining, partial.unit)}`, undo);
+          setPartial(null);
+        }}
       />
 
       <BottomSheet visible={sortOpen} onClose={() => setSortOpen(false)}>

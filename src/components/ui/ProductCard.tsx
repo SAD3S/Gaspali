@@ -18,9 +18,12 @@ interface Props {
   variant?: 'card' | 'row';
   showDot?: boolean;
   onPress?: () => void;
+  onLongPress?: () => void;
+  /** Place laissée à droite pour un bouton posé par-dessus la carte (« −1 » de l'inventaire). */
+  rightInset?: number;
 }
 
-export function ProductCard({ name, subtitle, state, badgeLabel, initials, imageUri, variant = 'card', showDot, onPress }: Props) {
+export function ProductCard({ name, subtitle, state, badgeLabel, initials, imageUri, variant = 'card', showDot, onPress, onLongPress, rightInset = 0 }: Props) {
   const { colors } = useTheme();
   const isCard = variant === 'card';
   return (
@@ -28,10 +31,13 @@ export function ProductCard({ name, subtitle, state, badgeLabel, initials, image
       accessibilityRole="button"
       accessibilityLabel={`${name}, ${subtitle}, ${badgeLabel.replace(/^≈ /, 'date estimée, ')}`}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={450}
       style={({ pressed }) => [
         styles.row,
         isCard && { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.tile, padding: 12 },
         !isCard && { paddingVertical: 6 },
+        rightInset > 0 && { paddingRight: 12 + rightInset },
         pressed && { opacity: 0.85 },
       ]}
     >

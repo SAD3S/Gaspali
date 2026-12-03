@@ -5,6 +5,11 @@ const FRACTIONS: Record<string, string> = { '0.25': '¼', '0.5': '½', '0.75': '
 /** Unités comptables qui prennent un « s » au pluriel. */
 const PLURALIZABLE = new Set(['pièce', 'pot', 'tranche', 'filet', 'sachet', 'paquet', 'boîte', 'bouteille', 'portion', 'bouquet', 'gousse', 'botte', 'cube']);
 
+/** Unité au compte (pièce, pot, tranche…) : on peut en retirer une à la fois. */
+export function isCountUnit(unit: string | null | undefined): boolean {
+  return !!unit && PLURALIZABLE.has(unit);
+}
+
 /** Arrondi au quart le plus proche. */
 export function roundQuarter(n: number): number {
   return Math.round(n * 4) / 4;

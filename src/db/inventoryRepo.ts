@@ -156,13 +156,16 @@ export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>): 
   };
 }
 
-/** Consommation partielle : il reste `remaining`. À 0, l'article passe en consommé. */
-export function consumePart(id: string, remaining: number): () => void {
+/**
+ * Consommation partielle : il reste `remaining`. À 0, l'article passe en consommé.
+ * `open: false` : les autres exemplaires restent fermés (un yaourt pris dans un pack).
+ */
+export function consumePart(id: string, remaining: number, { open = true }: { open?: boolean } = {}): () => void {
   const before = getItem(id);
   if (!before) return () => {};
   const r = consumePartially(before, remaining);
   if (r.finished) return setStatus(id, 'consomme');
-  const opened = before.openedAt ? {} : openItem(rowToItem(before));
+  const opened = before.openedAt || !open ? {} : openItem(rowToItem(before));
   // Le prix suit ce qui reste : sinon la valeur du reste serait surestimée.
   const price = before.price != null && before.quantity > 0 ? Math.round(((before.price * r.remaining) / before.quantity) * 100) / 100 : before.price;
   updateItem(id, { quantity: r.remaining, price, ...opened });

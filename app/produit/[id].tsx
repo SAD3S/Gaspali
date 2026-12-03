@@ -5,7 +5,7 @@ import { CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, P
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { BottomSheet, Button, Card, Chip, Field, FreshnessBadge, ProductAvatar, showDialog, Stepper, Text, useSnackbar } from '@/components/ui';
+import { BottomSheet, Button, Card, Chip, Field, FreshnessBadge, ProductAvatar, showDialog, Text, useSnackbar } from '@/components/ui';
 import { consumePart, markOpened, moveTo, setStatus, unmarkOpened, updateItem } from '@/db/inventoryRepo';
 import { updateProductDetails } from '@/db/productsRepo';
 import { addShopping, removeShopping, shoppingQuery } from '@/db/shoppingRepo';
@@ -14,10 +14,11 @@ import type { EventRow } from '@/db/schema';
 import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/domain/categories';
 import { formatLongDate, relativeDayLabel, daysBetween } from '@/domain/dates';
 import { computeFreshness } from '@/domain/freshness';
-import { defaultExpiry, formatDuration, freezerExtension, normalizeText, remainingOptions, thawPlan } from '@/domain/inventory';
-import { formatQuantity, roundForUnit, stepFor } from '@/domain/quantity';
+import { defaultExpiry, formatDuration, freezerExtension, normalizeText, thawPlan } from '@/domain/inventory';
+import { formatQuantity } from '@/domain/quantity';
 import { roundForDisplay } from '@/domain/units';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
+import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
 import { ItemForm } from '@/features/inventory/ItemForm';
 import { finishMessage, itemWorth } from '@/domain/prices';
 import { formatEuros } from '@/domain/stats';
@@ -47,7 +48,6 @@ export default function Produit() {
   const reservation = useReservations().get(id);
   const { data: shopping } = useLiveQuery(shoppingQuery());
   const [partialOpen, setPartialOpen] = useState(false);
-  const [remaining, setRemaining] = useState(0);
   const [freezeAsk, setFreezeAsk] = useState<null | { days: number }>(null);
   const [renaming, setRenaming] = useState<{ name: string; category: CategoryId } | null>(null);
 
@@ -257,10 +257,7 @@ export default function Produit() {
               <Button
                 label="J’en ai utilisé une partie"
                 variant="soft"
-                onPress={() => {
-                  setRemaining(roundForUnit(item.quantity / 2, item.unit) || 0);
-                  setPartialOpen(true);
-                }}
+                onPress={() => setPartialOpen(true)}
                 style={styles.flex}
               />
               {item.openedAt ? (
@@ -335,37 +332,16 @@ export default function Produit() {
         <Text variant="label" tone="secondary">Ajouté le {formatLongDate(item.addedAt)}</Text>
       </ScrollView>
 
-      <BottomSheet visible={partialOpen} onClose={() => setPartialOpen(false)}>
-        <View style={{ gap: 16 }}>
-          <Text variant="title2">Il en reste combien ?</Text>
-          <View style={styles.wrap}>
-            {remainingOptions(item.quantity).map((o) => (
-              <Button key={o.label} label={o.label} variant={remaining === roundForUnit(o.value, item.unit) ? 'primary' : 'outline'} onPress={() => setRemaining(roundForUnit(o.value, item.unit))} />
-            ))}
-          </View>
-          <View style={styles.between}>
-            <Text variant="bodyStrong">Reste</Text>
-            <Stepper
-              label="quantité restante"
-              value={remaining}
-              min={0}
-              step={item.unit === 'kg' || item.unit === 'L' ? (item.quantity <= 1 ? 0.05 : 0.1) : item.quantity <= 1 ? 0.25 : stepFor(item.unit)}
-              format={(q) => formatQuantity(q, item.unit)}
-              onChange={(q) => setRemaining(Math.min(item.quantity, q))}
-            />
-          </View>
-          <Button
-            size="lg"
-            label={remaining === 0 ? 'Tout est consommé' : 'Valider'}
-            onPress={() => {
-              const undo = consumePart(item.id, remaining);
-              setPartialOpen(false);
-              snackbar.show(remaining === 0 ? `${item.name} : consommé` : `Il reste ${formatQuantity(remaining, item.unit)}`, undo);
-              if (remaining === 0) router.back();
-            }}
-          />
-        </View>
-      </BottomSheet>
+      <PartialConsumeSheet
+        item={partialOpen ? item : null}
+        onClose={() => setPartialOpen(false)}
+        onConfirm={(remaining) => {
+          const undo = consumePart(item.id, remaining);
+          setPartialOpen(false);
+          snackbar.show(remaining === 0 ? `${item.name} : consommé` : `Il reste ${formatQuantity(remaining, item.unit)}`, undo);
+          if (remaining === 0) router.back();
+        }}
+      />
 
       <BottomSheet visible={!!freezeAsk} onClose={() => setFreezeAsk(null)}>
         <View style={{ gap: 14 }}>
@@ -398,6 +374,4 @@ const styles = StyleSheet.create({
   bold: { fontFamily: 'DMSans_700Bold' },
   iconBtn: { width: 52, height: 52, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   histRow: { flexDirection: 'row', alignItems: 'center', minHeight: 46, gap: 8 },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });
