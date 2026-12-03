@@ -1,8 +1,10 @@
+import * as Haptics from 'expo-haptics';
 import { Check, Trash2 } from 'lucide-react-native';
 import { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Swipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { ProductCard, Text } from '@/components/ui';
 import type { FreshnessState } from '@/theme/tokens';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -19,6 +21,15 @@ interface Props {
   onDiscarded: () => void;
 }
 
+/** Distance (après friction) à partir de laquelle lâcher la carte valide l'action. */
+const THRESHOLD = 110;
+
+/** Vibration courte : nette quand on passe le seuil, plus légère quand on revient en dessous. */
+function thresholdFeedback(crossed: boolean) {
+  if (crossed) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  else Haptics.selectionAsync().catch(() => {});
+}
+
 /** Carte d'inventaire : glisser à droite = Consommé (vert), à gauche = Jeté (rouge). */
 export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onPress, onConsumed, onDiscarded }: Props) {
   const { colors, freshness } = useTheme();
@@ -32,8 +43,8 @@ export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onP
       dragOffsetFromLeft={32}
       dragOffsetFromRight={-32}
       friction={1.8}
-      leftThreshold={110}
-      rightThreshold={110}
+      leftThreshold={THRESHOLD}
+      rightThreshold={THRESHOLD}
       overshootLeft={false}
       overshootRight={false}
       containerStyle={styles.container}
@@ -67,15 +78,33 @@ function ActionPanel({ translation, side, label, Icon, bg, fg }: {
   bg: string;
   fg: string;
 }) {
+  const { colors } = useTheme();
+  const sign = side === 'left' ? 1 : -1;
+  // Seuil franchi (dans un sens ou dans l'autre) : petite vibration, une seule fois par passage.
+  useAnimatedReaction(
+    () => sign * translation.value >= THRESHOLD,
+    (crossed, previous) => {
+      if (previous !== null && crossed !== previous) scheduleOnRN(thresholdFeedback, crossed);
+    },
+  );
   const style = useAnimatedStyle(() => ({
-    opacity: side === 'left' ? (translation.value > 0 ? 1 : 0) : translation.value < 0 ? 1 : 0,
+    opacity: sign * translation.value > 0 ? 1 : 0,
   }));
+  // Avant le seuil : panneau un peu pâle, icône normale ; une fois passé : couleur franche, icône plus grosse.
+  const tint = useAnimatedStyle(() => ({
+    opacity: sign * translation.value >= THRESHOLD ? 0 : 0.35,
+  }));
+  const inner = useAnimatedStyle(() => {
+    const past = sign * translation.value >= THRESHOLD;
+    return { transform: [{ scale: past ? 1.18 : interpolate(sign * translation.value, [0, THRESHOLD], [0.85, 1], 'clamp') }] };
+  });
   return (
     <Animated.View style={[styles.action, { backgroundColor: bg, alignItems: side === 'left' ? 'flex-start' : 'flex-end' }, style]}>
-      <View style={styles.actionInner}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }, tint]} />
+      <Animated.View style={[styles.actionInner, inner]}>
         <Icon size={20} color={fg} />
         <Text variant="bodyStrong" color={fg} style={{ fontSize: 15 }}>{label}</Text>
-      </View>
+      </Animated.View>
     </Animated.View>
   );
 }
