@@ -1,5 +1,21 @@
 /** Recherche d'une photo de produit par son nom (produits ajoutés par ticket, sans code-barres). */
 
+/** Photo venant d'Open Food Facts (et non prise par l'utilisateur). */
+export function isOffImage(uri: string | null | undefined): boolean {
+  return !!uri && /^https?:\/\/([a-z0-9-]+\.)*openfoodfacts\.(org|net)\//i.test(uri);
+}
+
+/**
+ * Photo à afficher, dans l'ordre : la photo prise soi-même (toujours), puis, si l'option est active,
+ * celle d'Open Food Facts du code-barres, puis celle trouvée d'après le nom. Les adresses qui n'ont
+ * pas pu s'afficher (photo prise sur l'autre téléphone du foyer…) sont sautées.
+ */
+export function chooseImage(stored: string | null | undefined, found: string | null, offPhotos: boolean, failed: ReadonlySet<string>): string | null {
+  const own = stored && !isOffImage(stored) ? stored : null;
+  const candidates = [own, offPhotos && stored && isOffImage(stored) ? stored : null, offPhotos ? found : null];
+  return candidates.find((u): u is string => !!u && !failed.has(u)) ?? null;
+}
+
 const ascii = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** Clé de cache : nom sans accents, sans chiffres ni petits mots. */

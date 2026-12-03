@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
+import { chooseImage, isOffImage } from '@/domain/productImage';
+import { useSettings } from '@/features/settings/settings';
 import { useProductImage } from '@/services/productImages';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { FreshnessState } from '@/theme/tokens';
@@ -23,17 +25,19 @@ export function ProductAvatar({ name, initials, imageUri, state, size = 46 }: Pr
   const { freshness } = useTheme();
   const s = freshness[state];
   const box = { width: size, height: size, borderRadius: size * 0.3 };
-  // Photo absente (prise sur l'autre téléphone du foyer, supprimée…) : on revient aux initiales.
-  const [failed, setFailed] = useState<string | null>(null);
-  // Sans photo (produit ajouté par ticket, sans code-barres) : photo trouvée d'après le nom.
-  const found = useProductImage(imageUri ? null : name);
-  const uri = imageUri ?? found ?? undefined;
-  if (uri && failed !== uri) {
+  const { offPhotos } = useSettings();
+  // Photos qui n'ont pas pu s'afficher (prise sur l'autre téléphone du foyer, supprimée…).
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
+  // Photo trouvée d'après le nom : seulement sans photo à soi ni code-barres, et si l'option est active.
+  const hasOwn = !!imageUri && !isOffImage(imageUri) && !failed.has(imageUri);
+  const found = useProductImage(offPhotos && !hasOwn && !isOffImage(imageUri) ? name : null);
+  const uri = chooseImage(imageUri, found, offPhotos, failed);
+  if (uri) {
     // Photo d'emballage (Open Food Facts) : entière sur fond blanc ; photo prise au téléphone : plein cadre.
-    const pack = uri === found || /openfoodfacts/.test(uri);
+    const pack = isOffImage(uri);
     return (
       <Image source={{ uri }} style={[box, pack && styles.photo]} resizeMode={pack ? 'contain' : 'cover'}
-        accessibilityIgnoresInvertColors onError={() => setFailed(uri)} />
+        accessibilityIgnoresInvertColors onError={() => setFailed((f) => new Set(f).add(uri))} />
     );
   }
   return (

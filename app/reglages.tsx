@@ -56,7 +56,7 @@ function Row({ label, hint, value, onChange, disabled }: { label: string; hint: 
 export default function Reglages() {
   const { colors, preference, setPreference } = useTheme();
   const snackbar = useSnackbar();
-  const { notifications: n, basics, autoRestock, crashReports, householdAlerts } = useSettings();
+  const { notifications: n, basics, autoRestock, crashReports, householdAlerts, offPhotos } = useSettings();
   const items = useInventory();
   const [permission, setPermission] = useState<PermissionState>('undetermined');
 
@@ -92,6 +92,15 @@ export default function Reglages() {
             { value: 'light', label: 'Clair' },
             { value: 'dark', label: 'Sombre' },
           ]}
+        />
+      </Card>
+
+      <Card>
+        <Row
+          label="Photos Open Food Facts"
+          hint="Photos d’emballage par code-barres ou trouvées d’après le nom. Tes propres photos s’affichent toujours."
+          value={offPhotos}
+          onChange={(v) => updateSettings({ offPhotos: v })}
         />
       </Card>
 

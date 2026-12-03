@@ -1,4 +1,4 @@
-import { frontImageUrl, imageFolder, imageKey, pickImage, type OffSearchHit } from '@/domain/productImage';
+import { chooseImage, frontImageUrl, imageFolder, imageKey, isOffImage, pickImage, type OffSearchHit } from '@/domain/productImage';
 
 const hit = (code: string, name: string, scans = 0, rev = 3): OffSearchHit => ({
   code, product_name: name, unique_scans_n: scans, images: { selected: { front: { fr: { rev } } } },
@@ -39,5 +39,40 @@ describe('photo trouvée par le nom', () => {
     expect(pickImage('Camembert', [hit('3000000000006', 'Brie de Meaux')])).toBeNull();
     expect(pickImage('Ketchup heinz', [hit('3000000000007', 'Ketchup Amora')])).toBeNull();
     expect(pickImage('', [])).toBeNull();
+  });
+});
+
+describe('photo affichée', () => {
+  const off = 'https://images.openfoodfacts.org/images/products/301/762/042/2003/front_fr.3.200.jpg';
+  const found = 'https://images.openfoodfacts.org/images/products/300/000/000/0001/front_fr.3.200.jpg';
+  const own = 'file:///data/user/0/app/files/photos/abc.jpg';
+  const none = new Set<string>();
+
+  it('reconnaît les photos Open Food Facts', () => {
+    expect(isOffImage(off)).toBe(true);
+    expect(isOffImage('https://static.openfoodfacts.org/x.jpg')).toBe(true);
+    expect(isOffImage(own)).toBe(false);
+    expect(isOffImage('https://evil.example/openfoodfacts.org/x.jpg')).toBe(false);
+    expect(isOffImage(null)).toBe(false);
+  });
+
+  it('ta photo passe toujours, option active ou non', () => {
+    expect(chooseImage(own, found, true, none)).toBe(own);
+    expect(chooseImage(own, found, false, none)).toBe(own);
+  });
+
+  it('option désactivée : ni code-barres ni recherche par nom', () => {
+    expect(chooseImage(off, null, false, none)).toBeNull();
+    expect(chooseImage(null, found, false, none)).toBeNull();
+  });
+
+  it('option active : code-barres, puis recherche par nom', () => {
+    expect(chooseImage(off, found, true, none)).toBe(off);
+    expect(chooseImage(null, found, true, none)).toBe(found);
+  });
+
+  it("ta photo introuvable (prise sur l'autre téléphone) : on retombe sur Open Food Facts", () => {
+    expect(chooseImage(own, found, true, new Set([own]))).toBe(found);
+    expect(chooseImage(own, found, false, new Set([own]))).toBeNull();
   });
 });

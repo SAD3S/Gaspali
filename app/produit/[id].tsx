@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { isOffImage } from '@/domain/productImage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
 import { useState } from 'react';
@@ -103,6 +104,9 @@ export default function Produit() {
   const worth = itemWorth(item.row);
   const inShopping = (shopping ?? []).some((r) => !r.checked && (r.productId ? r.productId === item.row.productId : normalizeText(r.name) === normalizeText(item.name)));
 
+  // Photo prise soi-même (et non celle d'Open Food Facts venue du code-barres).
+  const ownPhoto = !!item.row.imageUrl && !isOffImage(item.row.imageUrl);
+
   const setPhoto = async (source: 'galerie' | 'camera') => {
     const uri = await pickProductPhoto(source).catch(() => null);
     if (uri) {
@@ -128,11 +132,11 @@ export default function Produit() {
         <View style={styles.hero}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={item.row.imageUrl ? 'Changer la photo du produit' : 'Ajouter une photo du produit'}
+            accessibilityLabel={ownPhoto ? 'Changer ta photo du produit' : 'Ajouter ta photo du produit'}
             onPress={() =>
-              showDialog(item.row.imageUrl ? 'Photo du produit' : 'Ajouter une photo', 'Pratique pour les fruits, légumes et restes sans code-barres.', [
+              showDialog(ownPhoto ? 'Ta photo du produit' : 'Ajouter ta photo', 'Ta photo est gardée et passe toujours avant celles d’Open Food Facts.', [
                 { text: 'Annuler', style: 'cancel' },
-                ...(item.row.imageUrl ? [{ text: 'Retirer la photo', style: 'destructive' as const, onPress: () => updateItem(item.id, { imageUrl: null }) }] : []),
+                ...(ownPhoto ? [{ text: 'Retirer ma photo', style: 'destructive' as const, onPress: () => updateItem(item.id, { imageUrl: null }) }] : []),
                 { text: 'Choisir dans la galerie', onPress: () => void setPhoto('galerie') },
                 { text: 'Prendre une photo', onPress: () => void setPhoto('camera') },
               ])
