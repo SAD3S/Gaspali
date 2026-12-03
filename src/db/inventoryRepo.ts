@@ -127,6 +127,21 @@ export function updateItem(id: string, patch: ItemPatch): void {
   trackPatch('inventory_items', id, full);
 }
 
+/**
+ * Annule des ajouts tout juste faits (« Annuler » après « Tout ajouter ») : produits et événements
+ * d'ajout supprimés en douceur, pour que la suppression se synchronise aussi.
+ */
+export function undoAdd(ids: string[]): void {
+  const now = new Date();
+  for (const id of ids) {
+    const patch = { deletedAt: now, updatedAt: now };
+    db.update(inventoryItems).set(patch).where(eq(inventoryItems.id, id)).run();
+    trackPatch('inventory_items', id, patch);
+    const added = db.select({ id: events.id }).from(events).where(and(eq(events.itemId, id), eq(events.type, 'ajout'), isNull(events.deletedAt))).all();
+    added.forEach((e) => cancelEvent(e.id));
+  }
+}
+
 /** Passe en consommé / jeté. Renvoie une fonction d'annulation. */
 export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>): () => void {
   const before = getItem(id);

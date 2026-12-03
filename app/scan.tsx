@@ -5,8 +5,8 @@ import { Image as ImageIcon, Keyboard, Leaf, Type, X, Zap, ZapOff } from 'lucide
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Text, useSnackbar } from '@/components/ui';
-import { addItem, inStockForBarcode, lastPaidPrice, setStatus } from '@/db/inventoryRepo';
+import { Button, showDialog, Text, useSnackbar } from '@/components/ui';
+import { addItem, inStockForBarcode, lastPaidPrice, setStatus, undoAdd } from '@/db/inventoryRepo';
 import { lookupBarcode, saveManualProduct, updateProductDetails } from '@/db/productsRepo';
 import { normalizeBarcode } from '@/domain/barcode';
 import { getCategory, LOCATION_LABELS, type CategoryId, type Location } from '@/domain/categories';
@@ -23,6 +23,8 @@ import { useInventory } from '@/features/inventory/hooks';
 import { FinishSheet, type FinishTarget } from '@/features/scan/FinishSheet';
 import { finishMessage } from '@/domain/prices';
 import { ManualCodeSheet } from '@/features/scan/ManualCodeSheet';
+import { MultiScanList } from '@/features/scan/MultiScanList';
+import { addScan, entryToItem, resolveScan, unitPriceFromLast, type MultiEntry } from '@/domain/multiScan';
 import { fetchOpenPrice } from '@/services/openPrices';
 import { pickReceiptPhotos } from '@/services/photos';
 import { ocrAvailable, recognizeText } from '@/services/textRecognition';
@@ -58,6 +60,13 @@ export default function Scan() {
 
   const [mode, setMode] = useState<Mode>('scanning');
   const [burst, setBurst] = useState(true);
+  // « Plusieurs produits » : chaque code rejoint une liste, tout est ajouté d'un coup.
+  const [multi, setMulti] = useState(false);
+  const multiRef = useRef(multi);
+  multiRef.current = multi;
+  const [entries, setEntries] = useState<MultiEntry[]>([]);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
   const [added, setAdded] = useState(0);
   const [torch, setTorch] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
@@ -99,11 +108,30 @@ export default function Scan() {
     return alreadyMessage(alreadyInStock(stock, { name: details.name, productId: target.kind === 'found' ? target.productId : null }));
   }, [target, details.name, stock]);
 
+  /** Mode « Plusieurs produits » : la recherche se fait pendant qu'on continue de scanner. */
+  const handleMultiCode = useCallback((code: string) => {
+    const { list, isNew } = addScan(entriesRef.current, code);
+    entriesRef.current = list;
+    setEntries(list);
+    if (isNew) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    if (!isNew) return;
+    void lookupBarcode(code)
+      .then((r) => (r.status === 'found' ? { product: r.product, productId: r.productId, unitPrice: unitPriceFromLast(lastPaidPrice(r.productId, r.product.name), r.product.packQuantity) } : null))
+      .catch(() => null)
+      .then((found) => setEntries((l) => resolveScan(l, code, found)));
+  }, []);
+
   const handleCode = useCallback(async (raw: string) => {
     const code = normalizeBarcode(raw);
     if (!code || busy.current) return;
     const last = lastCode.current;
     if (last && last.code === code && Date.now() - last.at < SAME_CODE_COOLDOWN) return;
+    if (multiRef.current && tabRef.current === 'code') {
+      lastCode.current = { code, at: Date.now() };
+      handleMultiCode(code);
+      return;
+    }
     busy.current = true;
     lastCode.current = { code, at: Date.now() };
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -138,7 +166,24 @@ export default function Scan() {
     } finally {
       busy.current = false;
     }
-  }, []);
+  }, [handleMultiCode, loadPriceHints]);
+
+  const addAll = () => {
+    const list = entriesRef.current;
+    const ids = list.map((e) => {
+      let productId = e.productId;
+      // Code inconnu nommé ici : retenu pour les prochains scans.
+      if (e.status === 'unknown') productId = saveManualProduct(e.code, e.name, e.category, { quantity: e.packQuantity, unit: e.packUnit }).id;
+      return addItem({ ...entryToItem(e), productId });
+    });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setAdded((n) => n + ids.length);
+    setEntries([]);
+    snackbar.show(`${ids.length} produit${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''} à l’inventaire`, () => {
+      undoAdd(ids);
+      setEntries(list);
+    }, 'top');
+  };
 
   const onBarcodeScanned = useCallback((e: BarcodeScanningResult) => void handleCode(e.data), [handleCode]);
 
@@ -247,10 +292,21 @@ export default function Scan() {
     }
   };
 
+  /** Fermer sans perdre les produits scannés en mode « Plusieurs produits ». */
+  const close = () => {
+    const n = entriesRef.current.length;
+    if (!n) return router.back();
+    showDialog('Quitter le scan ?', `${n} produit${n > 1 ? 's' : ''} scanné${n > 1 ? 's' : ''} pas encore ajouté${n > 1 ? 's' : ''}.`, [
+      { text: 'Rester', style: 'cancel' },
+      { text: 'Quitter sans ajouter', style: 'destructive', onPress: () => router.back() },
+    ]);
+  };
+
   const cameraReady = permission?.granted && Platform.OS !== 'web';
   const confirmOpen = mode === 'confirm' && !!target;
   // Une feuille occupe le bas de l'écran (ajout ou « Finir ») : le cadre de visée se réduit.
-  const showSheet = confirmOpen || (mode === 'finish' && !!finish);
+  const multiOpen = multi && tab === 'code' && mode === 'scanning' && entries.length > 0;
+  const showSheet = confirmOpen || (mode === 'finish' && !!finish) || multiOpen;
   const ticket = tab === 'ticket';
   const frame = ticket ? styles.frameTicket : mode === 'date' || mode === 'reading' ? styles.frameDate : styles.frame;
 
@@ -270,10 +326,10 @@ export default function Scan() {
 
       <SafeAreaView edges={['top']} style={[styles.top, showSheet ? null : styles.flex]} pointerEvents="box-none">
         <View style={styles.topBar}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={() => router.back()} style={[styles.round, { backgroundColor: GLASS }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={close} style={[styles.round, { backgroundColor: GLASS }]}>
             <X size={22} color={ON_DARK} />
           </Pressable>
-          {ticket ? (
+          {ticket || (multi && tab === 'code') ? (
             <View style={styles.flex} />
           ) : (
           <View style={[styles.burst, { backgroundColor: GLASS }]}>
@@ -319,6 +375,24 @@ export default function Scan() {
           </View>
         )}
 
+        {mode === 'scanning' && tab === 'code' && (
+          <View style={[styles.modeSwitch, { backgroundColor: GLASS }]} accessibilityRole="radiogroup" accessibilityLabel="Façon de scanner">
+            {([false, true] as const).map((m) => (
+              <Pressable
+                key={String(m)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: multi === m }}
+                onPress={() => setMulti(m)}
+                style={[styles.modeOption, multi === m && { backgroundColor: SCAN_GREEN }]}
+              >
+                <Text variant="label" color={multi === m ? '#0B1F15' : ON_DARK} style={styles.bold}>
+                  {m ? `Plusieurs produits${entries.length ? ` · ${entries.length}` : ''}` : 'Un par un'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
         <View style={[styles.frameWrap, !showSheet && styles.flex]} pointerEvents="none">
           <View style={[frame, { borderColor: SCAN_GREEN }]}>
             {mode === 'loading' || mode === 'reading' ? (
@@ -341,7 +415,9 @@ export default function Scan() {
                       ? 'Lecture de la date…'
                       : tab === 'finir'
                         ? 'Scanne le produit que tu as fini'
-                        : 'Vise le code-barres'}
+                        : multi
+                          ? 'Scanne tes produits les uns après les autres'
+                          : 'Vise le code-barres'}
             </Text>
           )}
         </View>
@@ -443,6 +519,19 @@ export default function Scan() {
         </KeyboardAvoidingView>
       )}
 
+      {multiOpen && (
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
+          <MultiScanList
+            entries={entries}
+            stock={stock}
+            onChange={(code, patch) => setEntries((l) => l.map((e) => (e.code === code ? { ...e, ...patch } : e)))}
+            onRemove={(code) => setEntries((l) => l.filter((e) => e.code !== code))}
+            onAddAll={addAll}
+            onManual={() => setManualOpen(true)}
+          />
+        </KeyboardAvoidingView>
+      )}
+
       {mode === 'finish' && finish && (
         <View style={styles.finishWrap}>
           <FinishSheet
@@ -509,6 +598,8 @@ const styles = StyleSheet.create({
   frameTicket: { width: 250, height: 340, borderWidth: 3, borderRadius: 18, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' },
   tabs: { flexDirection: 'row', alignSelf: 'center', gap: 6, marginTop: 14 },
   tab: { minHeight: 38, paddingHorizontal: 18, borderRadius: 999, justifyContent: 'center' },
+  modeSwitch: { flexDirection: 'row', alignSelf: 'center', borderRadius: 999, padding: 3, marginTop: 10 },
+  modeOption: { minHeight: 34, paddingHorizontal: 14, borderRadius: 999, justifyContent: 'center' },
   frameDate: { width: 300, height: 110, borderWidth: 3, borderRadius: 16, borderStyle: 'dashed', justifyContent: 'center', alignItems: 'center' },
   laser: { width: 180, height: 2 },
   hint: { textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 6 },
