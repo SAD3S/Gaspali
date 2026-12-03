@@ -1,6 +1,6 @@
 import { addDays } from '@/domain/dates';
 import type { Item } from '@/domain/inventory';
-import { DEFAULT_NOTIFICATION_SETTINGS, formatTime, joinNames, planNotifications } from '@/domain/notifications';
+import { DEFAULT_NOTIFICATION_SETTINGS, formatTime, joinNames, parseProductAction, planNotifications } from '@/domain/notifications';
 import { eventValue, formatEuros, periodStats, startOfMonth } from '@/domain/stats';
 
 const morning = new Date(2026, 10, 13, 9, 0); // vendredi 13 novembre, 9 h
@@ -129,5 +129,22 @@ describe('idée de recette dans le rappel', () => {
   it('ajoute l’idée du jour au texte', () => {
     const [first] = planNotifications([item('Crème fraîche', 0)], DEFAULT_NOTIFICATION_SETTINGS, morning, 1, () => 'Gratin poulet-épinards');
     expect(first!.body).toBe('Aujourd’hui : Crème fraîche. Idée : Gratin poulet-épinards.');
+  });
+});
+
+describe('boutons des notifications', () => {
+  it('une notification d’un seul produit porte son identifiant (boutons Consommé / Jeté / +2 jours)', () => {
+    const [first] = planNotifications([item('Blanc de poulet', 0), item('Comté', 12)], DEFAULT_NOTIFICATION_SETTINGS, morning);
+    expect(first).toMatchObject({ itemIds: ['Blanc de poulet'], itemId: 'Blanc de poulet' });
+  });
+  it('pas de boutons quand plusieurs produits sont regroupés', () => {
+    const [first] = planNotifications([item('Blanc de poulet', 0), item('Crème fraîche', 1)], DEFAULT_NOTIFICATION_SETTINGS, morning);
+    expect(first!.itemIds).toHaveLength(2);
+    expect(first!.itemId).toBeUndefined();
+  });
+  it('reconnaît les boutons', () => {
+    expect(parseProductAction('consomme')).toBe('consomme');
+    expect(parseProductAction('plus2')).toBe('plus2');
+    expect(parseProductAction('expo.modules.notifications.actions.DEFAULT')).toBeNull();
   });
 });

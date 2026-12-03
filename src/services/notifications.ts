@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Linking, Platform } from 'react-native';
-import type { PlannedNotification } from '@/domain/notifications';
+import { PRODUCT_CATEGORY, type PlannedNotification } from '@/domain/notifications';
 
 /** Notifications locales (aucun serveur) : rappel quotidien et veille de DLC. */
 export const notificationsSupported = Platform.OS !== 'web';
@@ -22,7 +22,25 @@ if (notificationsSupported) {
   });
 }
 
+let categoryReady: Promise<unknown> | null = null;
+
+/**
+ * Boutons des notifications d'un seul produit. Ils ouvrent l'appli : l'action est faite au démarrage
+ * (base locale, synchro et « Annuler » disponibles), plutôt qu'en arrière-plan sans interface.
+ */
+function ensureProductCategory(): Promise<unknown> {
+  categoryReady ??= Notifications.setNotificationCategoryAsync(PRODUCT_CATEGORY, [
+    { identifier: 'consomme', buttonTitle: 'Consommé', options: { opensAppToForeground: true } },
+    { identifier: 'jete', buttonTitle: 'Jeté', options: { opensAppToForeground: true, isDestructive: true } },
+    { identifier: 'plus2', buttonTitle: '+2 jours', options: { opensAppToForeground: true } },
+  ]).catch(() => {
+    categoryReady = null;
+  });
+  return categoryReady;
+}
+
 async function ensureChannel(): Promise<void> {
+  await ensureProductCategory();
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: 'Rappels anti-gaspi',
@@ -64,7 +82,12 @@ export async function reschedule(plan: PlannedNotification[]): Promise<void> {
   for (const n of plan) {
     await Notifications.scheduleNotificationAsync({
       identifier: n.id,
-      content: { title: n.title, body: n.body, data: { url: '/alertes' } },
+      content: {
+        title: n.title,
+        body: n.body,
+        data: n.itemId ? { url: `/produit/${n.itemId}`, itemId: n.itemId } : { url: '/alertes' },
+        ...(n.itemId ? { categoryIdentifier: PRODUCT_CATEGORY } : {}),
+      },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.date, channelId: CHANNEL_ID },
     });
   }

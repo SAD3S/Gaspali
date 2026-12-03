@@ -37,6 +37,18 @@ export interface PlannedNotification {
   title: string;
   body: string;
   itemIds: string[];
+  /** Un seul produit concerné : la notification porte les boutons Consommé / Jeté / +2 jours. */
+  itemId?: string;
+}
+
+/** Catégorie de notification (boutons) d'un produit seul. */
+export const PRODUCT_CATEGORY = 'produit';
+export type ProductAction = 'consomme' | 'jete' | 'plus2';
+/** Ajouté à la date par le bouton « +2 jours ». */
+export const POSTPONE_DAYS = 2;
+
+export function parseProductAction(actionId: string): ProductAction | null {
+  return actionId === 'consomme' || actionId === 'jete' || actionId === 'plus2' ? actionId : null;
 }
 
 function dayKey(d: Date): string {
@@ -108,7 +120,8 @@ export function planNotifications(
     }
     const hint = recipeHint?.(day);
     if (hint) body += ` Idée : ${hint}.`;
-    out.push({ id: `digest-${dayKey(day)}`, date: fireAt, title, body, itemIds: chosen.map(({ item }) => item.id) });
+    const itemIds = chosen.map(({ item }) => item.id);
+    out.push({ id: `digest-${dayKey(day)}`, date: fireAt, title, body, itemIds, ...(itemIds.length === 1 ? { itemId: itemIds[0] } : {}) });
   }
   return out;
 }
