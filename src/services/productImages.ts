@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react';
 import { imageKey, pickImage, type OffSearchHit } from '@/domain/productImage';
 
 /**
- * Photos trouvées sur Open Food Facts d'après le nom du produit. La recherche d'Open Food Facts est
- * limitée (10 requêtes/minute) : une requête à la fois, espacées, et tout est gardé en cache.
+ * Photos trouvées sur Open Food Facts d'après le nom du produit. Une requête à la fois, espacées pour
+ * ménager le service, et tout est gardé en cache.
+ * (L'ancienne recherche, cgi/search.pl, demande désormais d'être connecté : on utilise le moteur
+ * search.openfoodfacts.org.)
  */
-const CACHE_KEY = 'gaspalli:product-images';
-const SEARCH = 'https://world.openfoodfacts.org/cgi/search.pl';
+const CACHE_KEY = 'gaspalli:product-images-v2';
+const SEARCH = 'https://search.openfoodfacts.org/search';
 const USER_AGENT = 'Gaspalli/0.1 (application mobile anti-gaspillage)';
-const GAP_MS = 6500;
+const GAP_MS = 1500;
 /** Produit sans photo trouvée : on réessaie au bout de 30 jours (la base grandit). */
 const MISS_TTL = 30 * 24 * 3600 * 1000;
 
@@ -41,14 +43,11 @@ async function search(key: string): Promise<string | null | undefined> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const params = new URLSearchParams({
-      search_terms: key, search_simple: '1', action: 'process', json: '1', page_size: '8', sort_by: 'unique_scans_n',
-      fields: 'product_name,product_name_fr,image_front_small_url', lc: 'fr', cc: 'fr',
-    });
+    const params = new URLSearchParams({ q: `${key} countries:"en:france"`, page_size: '20', langs: 'fr', fields: 'code,product_name,product_name_fr,unique_scans_n,images' });
     const res = await fetch(`${SEARCH}?${params}`, { headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' }, signal: controller.signal });
     if (!res.ok) return undefined;
-    const body = (await res.json()) as { products?: OffSearchHit[] };
-    return pickImage(key, body.products ?? []);
+    const body = (await res.json()) as { hits?: OffSearchHit[] };
+    return pickImage(key, body.hits ?? []);
   } catch {
     return undefined; // Hors ligne : on réessaiera plus tard, rien en cache.
   } finally {
