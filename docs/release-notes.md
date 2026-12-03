@@ -9,6 +9,24 @@
 
 ## Nouveautés à tester
 
+- **Consommer en un geste** : bouton « −1 » sur les cartes de l'inventaire pour les produits au compte (pots, pièces,
+  tranches…) ; au dernier, le produit passe en consommé (avec « Annuler »). Un pot pris dans un pack n'entame pas les
+  autres, une tranche ou un filet ouvre le paquet. **Appui long** sur une carte : « Il en reste combien ? ».
+- **Scanner plusieurs produits d'affilée** : bouton central › Ajouter › « Plusieurs produits ». Chaque code scanné
+  rejoint une liste (photo, nombre, date estimée modifiable, « Déjà au frigo »), le même code scanné deux fois compte
+  pour 2, puis « Tout ajouter » (avec « Annuler »).
+- **Boutons dans les notifications** : quand le rappel ne concerne qu'un produit, « Consommé », « Jeté » ou
+  « +2 jours » directement dans la notification (l'appli s'ouvre et fait l'action, avec « Annuler ») ; toucher la
+  notification ouvre la fiche du produit.
+- **Glissement plus clair** : petite vibration quand la carte passe le seuil (et quand on revient en arrière), et le
+  panneau Consommé / Jeté devient bien franc une fois le seuil passé. Le glissement démarre aussi plus tard (moins de
+  déclenchements en faisant défiler la liste).
+- **Photos des produits sans code-barres** : trouvées sur Open Food Facts d'après le nom (produits vendus en France) ;
+  désactivable dans Réglages › « Photos Open Food Facts ». Ta propre photo passe toujours avant (elle reste sur le
+  téléphone).
+- **Ticket de caisse plus lisible** : abréviations, marques et promos nettoyées, sigles illisibles retirés, « Riz
+  cantonais », « Barista avoine », « Sauce tomate », fromages, accents ; les bocaux de légumes vont au placard et le
+  rayon suit le premier mot (jus → boissons).
 - **Unités** : changer g ↔ kg ou cl ↔ L convertit la quantité (250 g → 0,25 kg) au lieu de la remettre à 1 ;
   « J'en ai utilisé une partie » et l'affichage suivent (0,54 kg n'est plus affiché « ½ kg »).
 - **Prix plus justes dans les courses** : quand plusieurs produits correspondent (« viande hachée »), le prix du
