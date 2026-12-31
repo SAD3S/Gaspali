@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeInUp, FadeOutDown, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -13,6 +13,13 @@ interface Snack {
   message: string;
   undo?: () => void;
   placement: Placement;
+  choices?: SnackChoice[];
+}
+
+/** Réponse facultative proposée sous le message (« Oublié », « Trop acheté »…). */
+export interface SnackChoice {
+  label: string;
+  onPress: () => void;
 }
 
 interface SnackApi {
@@ -20,11 +27,13 @@ interface SnackApi {
    * Affiche un message quelques secondes, avec « Annuler » si `undo` est fourni.
    * `top` : pour les écrans dont le bas est occupé (feuille de scan).
    */
-  show: (message: string, undo?: () => void, placement?: Placement) => void;
+  show: (message: string, undo?: () => void, placement?: Placement, choices?: SnackChoice[]) => void;
 }
 
 const SnackContext = createContext<SnackApi>({ show: () => {} });
 const DURATION = 5000;
+/** Le temps de lire et de choisir. */
+const DURATION_CHOICES = 9000;
 
 export function SnackbarProvider({ children, bottomOffset = 110 }: { children: ReactNode; bottomOffset?: number }) {
   const { colors, scheme } = useTheme();
@@ -32,11 +41,11 @@ export function SnackbarProvider({ children, bottomOffset = 110 }: { children: R
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const insets = useSafeAreaInsets();
-  const show = useCallback((message: string, undo?: () => void, placement: Placement = 'bottom') => {
+  const show = useCallback((message: string, undo?: () => void, placement: Placement = 'bottom', choices?: SnackChoice[]) => {
     if (timer.current) clearTimeout(timer.current);
-    setSnack({ id: Date.now(), message, undo, placement });
+    setSnack({ id: Date.now(), message, undo, placement, choices });
     AccessibilityInfo.announceForAccessibility(message);
-    timer.current = setTimeout(() => setSnack(null), DURATION);
+    timer.current = setTimeout(() => setSnack(null), choices ? DURATION_CHOICES : DURATION);
   }, []);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -56,7 +65,8 @@ export function SnackbarProvider({ children, bottomOffset = 110 }: { children: R
           style={[styles.wrap, snack.placement === 'top' ? { top: insets.top + 64 } : { bottom: bottomOffset }]}
           pointerEvents="box-none"
         >
-          <View style={[styles.snack, { backgroundColor: bg }]} accessibilityLiveRegion="polite">
+          <View style={[styles.box, { backgroundColor: bg }]} accessibilityLiveRegion="polite">
+          <View style={styles.snack}>
             <Text variant="body" color={fg} style={styles.msg} numberOfLines={2}>{snack.message}</Text>
             {snack.undo && (
               <Pressable
@@ -72,6 +82,24 @@ export function SnackbarProvider({ children, bottomOffset = 110 }: { children: R
               </Pressable>
             )}
           </View>
+          {snack.choices && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choices} keyboardShouldPersistTaps="handled">
+              {snack.choices.map((c) => (
+                <Pressable
+                  key={c.label}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    c.onPress();
+                    setSnack(null);
+                  }}
+                  style={[styles.choice, { borderColor: fg }]}
+                >
+                  <Text variant="label" color={fg}>{c.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          </View>
         </Animated.View>
       )}
     </SnackContext.Provider>
@@ -82,7 +110,10 @@ export const useSnackbar = () => useContext(SnackContext);
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 16, right: 16 },
-  snack: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, paddingLeft: 18, paddingRight: 6, minHeight: 56, gap: 8 },
+  box: { borderRadius: 16, overflow: 'hidden' },
+  choices: { gap: 8, paddingHorizontal: 14, paddingBottom: 12 },
+  choice: { borderWidth: 1, borderRadius: 999, minHeight: 40, paddingHorizontal: 14, justifyContent: 'center' },
+  snack: { flexDirection: 'row', alignItems: 'center', paddingLeft: 18, paddingRight: 6, minHeight: 56, gap: 8 },
   msg: { flex: 1 },
   undo: { minHeight: MIN_TOUCH, paddingHorizontal: 12, justifyContent: 'center' },
 });

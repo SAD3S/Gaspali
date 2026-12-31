@@ -5,14 +5,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, ProductCard, Screen, Text, useSnackbar } from '@/components/ui';
 import type { Location } from '@/domain/categories';
 import { formatHeaderDate } from '@/domain/dates';
-import { countByLocation, expiryForecast } from '@/domain/inventory';
+import { expiryForecast } from '@/domain/inventory';
 import { formatTime } from '@/domain/notifications';
 import { addMeal, removeMeal } from '@/db/mealPlanRepo';
 import { dayKey, type Slot } from '@/domain/planner';
 import { fridgeSituation, situationMessage } from '@/domain/situation';
 import { formatEuros } from '@/domain/stats';
 import { itemSubtitle } from '@/features/inventory/format';
-import { useInventory, useMonthStats } from '@/features/inventory/hooks';
+import { useInventory } from '@/features/inventory/hooks';
 import { usePlan, useRecipesById, useReservations, useSuggestions } from '@/features/recipes/hooks';
 import { suggestionSummary, type Suggestion } from '@/domain/recipeEngine';
 import { useMembers } from '@/features/account/hooks';
@@ -27,12 +27,6 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
 
 const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-
-const TILES: { loc: Location; label: string; Icon: LucideIcon }[] = [
-  { loc: 'frigo', label: 'Frigo', Icon: Refrigerator },
-  { loc: 'congelo', label: 'Congélo', Icon: Snowflake },
-  { loc: 'placard', label: 'Placard', Icon: Package },
-];
 
 /** Proposition d'activer les rappels, au bon moment (dès qu'il y a des produits), une seule fois. */
 function NotificationPrompt({ hasItems }: { hasItems: boolean }) {
@@ -164,80 +158,6 @@ function TodayCard({ idea }: { idea: Suggestion | null }) {
   );
 }
 
-/** Repliable : nombre de produits par endroit et bilan du mois. */
-function Numbers({ counts }: { counts: Record<Location, number> }) {
-  const { colors } = useTheme();
-  const stats = useMonthStats();
-  const { homeNumbersOpen } = useSettings();
-  const total = counts.frigo + counts.congelo + counts.placard;
-  return (
-    <Card style={{ gap: 12 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: homeNumbersOpen }}
-        onPress={() => updateSettings({ homeNumbersOpen: !homeNumbersOpen })}
-        style={styles.cardHead}
-      >
-        <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong">Mon frigo en chiffres</Text>
-          <Text variant="label" tone="secondary">
-            {total} produit{total > 1 ? 's' : ''}
-            {stats.savedPct !== null ? ` · ${stats.savedPct} % sauvés ce mois-ci` : ''}
-          </Text>
-        </View>
-        {homeNumbersOpen ? <ChevronUp size={20} color={colors.textSecondary} /> : <ChevronDown size={20} color={colors.textSecondary} />}
-      </Pressable>
-      {homeNumbersOpen && (
-        <>
-          <View style={styles.tiles}>
-            {TILES.map(({ loc, label, Icon }) => (
-              <Pressable
-                key={loc}
-                accessibilityRole="button"
-                accessibilityLabel={`${label} : ${counts[loc]} produit${counts[loc] > 1 ? 's' : ''}`}
-                onPress={() => router.navigate({ pathname: '/inventaire', params: { lieu: loc } })}
-                style={[styles.tile, { backgroundColor: colors.surface2, borderColor: colors.surface2 }]}
-              >
-                <Icon size={22} color={colors.primaryText} />
-                <Text variant="title2" style={styles.tileCount}>{counts[loc]}</Text>
-                <Text variant="label" tone="secondary">{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {stats.savedPct === null ? (
-            <Text variant="label" tone="secondary">
-              Pas encore de données : glisse tes produits consommés ou jetés dans l’inventaire pour suivre tes progrès.
-            </Text>
-          ) : (
-            <View style={{ gap: 6 }}>
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel="Produits sauvés ce mois-ci"
-                accessibilityValue={{ min: 0, max: 100, now: stats.savedPct }}
-                style={[styles.track, { backgroundColor: colors.surface2 }]}
-              >
-                <View style={[styles.fill, { width: `${stats.savedPct}%`, backgroundColor: colors.primary }]} />
-              </View>
-              <Text variant="label" tone="secondary">
-                Ce mois-ci : {stats.consumed} consommé{stats.consumed > 1 ? 's' : ''}, {stats.discarded} jeté{stats.discarded > 1 ? 's' : ''}
-                {stats.discarded ? ` (${stats.wastedEstimated ? '≈ ' : ''}${formatEuros(stats.wastedValue)})` : ''}
-              </Text>
-            </View>
-          )}
-          <View style={{ flexDirection: 'row', gap: 18 }}>
-            <Pressable accessibilityRole="link" onPress={() => router.push('/bilan')} hitSlop={8}>
-              <Text variant="label" tone="primary" style={styles.bold}>Mon bilan du mois</Text>
-            </Pressable>
-            <Pressable accessibilityRole="link" onPress={() => router.push('/statistiques')} hitSlop={8}>
-              <Text variant="label" tone="primary" style={styles.bold}>Toutes les statistiques</Text>
-            </Pressable>
-          </View>
-        </>
-      )}
-    </Card>
-  );
-}
-
 export default function Accueil() {
   const { colors, freshness } = useTheme();
   const today = new Date();
@@ -251,7 +171,6 @@ export default function Accueil() {
   const idea = suggestions.find((sg) => sg.urgentUsed + sg.soonUsed > 0 && !planned.has(sg.recipe.id)) ?? null;
   const situation = fridgeSituation(items, today);
   const urgent = [...situation.toFinish, ...situation.soon].slice(0, 3);
-  const counts = countByLocation(items);
   const forecast = expiryForecast(items, today);
   // Rappel du bilan du mois précédent : les 5 premiers jours, tant qu'il n'a pas été ouvert.
   const { recapSeen } = useSettings();
@@ -306,7 +225,7 @@ export default function Accueil() {
           </Pressable>
         </View>
         {toSort > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => router.push('/alertes')} style={[styles.sortBanner, { backgroundColor: freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].bg }]}>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/tri')} style={[styles.sortBanner, { backgroundColor: freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].bg }]}>
             <Pepin size={48} mood="oups" />
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong" color={freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].fg}>{message.title}</Text>
@@ -351,19 +270,17 @@ export default function Accueil() {
       <TodayCard idea={idea} />
 
       {today.getDate() <= 5 && recapSeen !== lastMonthKey && (
-        <Pressable accessibilityRole="button" onPress={() => router.push('/bilan')}>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/progres')}>
           <Card tone="primary" style={styles.menuRow}>
             <Pepin size={48} mood="joie" />
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong" tone="onPrimary">Ton bilan de {MONTHS_FR[(today.getMonth() + 11) % 12]} est prêt</Text>
-              <Text variant="label" tone="onPrimary">Produits sauvés, euros économisés, CO₂ évité</Text>
+              <Text variant="label" tone="onPrimary">Ce que tu as sauvé, et pourquoi le reste s’est perdu</Text>
             </View>
             <ChevronRight size={20} color={colors.onPrimary} />
           </Card>
         </Pressable>
       )}
-
-      <Numbers counts={counts} />
 
       <ChallengeCard />
     </Screen>

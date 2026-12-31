@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Chip, Text, useSnackbar } from '@/components/ui';
-import { consumePart, setStatus } from '@/db/inventoryRepo';
+import { consumePart } from '@/db/inventoryRepo';
 import type { InventoryRow } from '@/db/schema';
 import { isUnsafe } from '@/domain/freshness';
 import { queryInventory, SORT_LABELS, takeOne, type Item, type LocationFilter, type SortKey } from '@/domain/inventory';
@@ -16,7 +16,7 @@ import { useInventory } from '@/features/inventory/hooks';
 import { useReservations } from '@/features/recipes/hooks';
 import { SwipeableItem } from '@/features/inventory/SwipeableItem';
 import { ThreadBackground } from '@/components/brand/ThreadBackground';
-import { finishMessage } from '@/domain/prices';
+import { useFinish } from '@/features/inventory/useFinish';
 import { EmptyState } from '@/components/brand/EmptyState';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH, radius } from '@/theme/tokens';
@@ -31,6 +31,7 @@ const FILTERS: { key: LocationFilter; label: string }[] = [
 export default function Inventaire() {
   const { colors } = useTheme();
   const snackbar = useSnackbar();
+  const finishItem = useFinish();
   const items = useInventory();
   const reservations = useReservations();
   const { lieu } = useLocalSearchParams<{ lieu?: string }>();
@@ -50,7 +51,7 @@ export default function Inventaire() {
     const r = takeOne(item);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     if (r.finished) {
-      snackbar.show(finishMessage(item.name, 'consomme', item.row), setStatus(item.id, 'consomme'));
+      finishItem(item.row, 'consomme');
       return;
     }
     const undo = consumePart(item.id, r.remaining, { open: r.opensPack });
@@ -128,8 +129,8 @@ export default function Inventaire() {
             badgeLabel={freshness.label}
             onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
             consumedLabel={isUnsafe(freshness) ? 'Déjà mangé' : undefined}
-            onConsumed={() => snackbar.show(finishMessage(item.name, 'consomme', item.row), setStatus(item.id, 'consomme'))}
-            onDiscarded={() => snackbar.show(finishMessage(item.name, 'jete', item.row), setStatus(item.id, 'jete'))}
+            onConsumed={() => finishItem(item.row, 'consomme')}
+            onDiscarded={() => finishItem(item.row, 'jete')}
             onTakeOne={isCountUnit(item.unit) && !isUnsafe(freshness) ? () => onTakeOne(item) : undefined}
             quantityLabel={formatQuantity(item.quantity, item.unit)}
             onLongPress={isUnsafe(freshness) ? undefined : () => {

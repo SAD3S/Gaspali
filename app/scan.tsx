@@ -6,7 +6,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, showDialog, Text, useSnackbar } from '@/components/ui';
-import { addItem, inStockForBarcode, lastPaidPrice, setStatus, undoAdd } from '@/db/inventoryRepo';
+import { addItem, inStockForBarcode, lastPaidPrice, undoAdd } from '@/db/inventoryRepo';
 import { lookupBarcode, saveManualProduct, updateProductDetails } from '@/db/productsRepo';
 import { normalizeBarcode } from '@/domain/barcode';
 import { getCategory, LOCATION_LABELS, type CategoryId, type Location } from '@/domain/categories';
@@ -21,7 +21,7 @@ import { DateResultSheet } from '@/features/scan/DateResultSheet';
 import { alreadyInStock, alreadyMessage } from '@/domain/duplicates';
 import { useInventory } from '@/features/inventory/hooks';
 import { FinishSheet, type FinishTarget } from '@/features/scan/FinishSheet';
-import { finishMessage } from '@/domain/prices';
+import { useFinish } from '@/features/inventory/useFinish';
 import { ManualCodeSheet } from '@/features/scan/ManualCodeSheet';
 import { MultiScanList } from '@/features/scan/MultiScanList';
 import { addScan, entryToItem, resolveScan, unitPriceFromLast, type MultiEntry } from '@/domain/multiScan';
@@ -49,6 +49,7 @@ function initialForm(category: CategoryId): ItemFormValue {
 export default function Scan() {
   const { colors } = useTheme();
   const snackbar = useSnackbar();
+  const finishItem = useFinish();
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const { onglet } = useLocalSearchParams<{ onglet?: string }>();
@@ -537,9 +538,7 @@ export default function Scan() {
           <FinishSheet
             target={finish}
             onFinish={(item, status) => {
-              const undo = setStatus(item.id, status);
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-              snackbar.show(finishMessage(item.name, status, item.row), undo, 'top');
+              finishItem(item.row, status, 'top');
               if (burst) reset();
               else router.back();
             }}

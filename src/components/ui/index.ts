@@ -11,3 +11,4 @@ export { Screen } from './Screen';
 export { SnackbarProvider, useSnackbar } from './Snackbar';
 export { Field } from './Field';
 export { DialogHost, showDialog, type DialogButton } from './Dialog';
+export { BackHeader } from './BackHeader';

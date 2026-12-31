@@ -17,7 +17,7 @@ import {
   type PlanEntry,
 } from '@/domain/planner';
 import type { MemberPrefs, Recipe } from '@/domain/recipeEngine';
-import { monthlyStats, niceTicks, topWastedCategories } from '@/domain/stats';
+import { niceTicks } from '@/domain/stats';
 import { roundForShopping } from '@/domain/units';
 
 const now = new Date(2026, 10, 24, 9, 0); // mardi 24 novembre 2026, 9 h
@@ -139,37 +139,12 @@ describe('réservations', () => {
   });
 });
 
-describe('statistiques mensuelles', () => {
-  const ev = (type: string, y: number, m: number, d: number, value: number | null, category = 'laitier') => ({
-    type, category, value, createdAt: new Date(y, m, d),
-  });
-  const events = [
-    ev('consomme', 2026, 10, 2, 2),
-    ev('jete', 2026, 10, 5, 1.5),
-    ev('jete', 2026, 10, 6, null, 'viande'),
-    ev('consomme', 2026, 9, 10, 3),
-    ev('jete', 2026, 5, 1, 1), // juin : hors des 6 derniers mois
-  ];
-
-  it('donne les 6 derniers mois, du plus ancien au plus récent', () => {
-    const months = monthlyStats(events, 6, now);
-    expect(months.map((m) => m.label)).toEqual(['juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.']);
-    expect(months[5]).toMatchObject({ consumed: 1, discarded: 2, savedPct: 33, wastedValue: 6.5, savedValue: 2 });
-    expect(months[4]).toMatchObject({ consumed: 1, discarded: 0, savedPct: 100 });
-  });
-
+describe('axe du graphique', () => {
   it('gradue l’axe avec des nombres ronds', () => {
     expect(niceTicks(3)).toEqual([0, 1, 2, 3]);
     expect(niceTicks(13)).toEqual([0, 5, 10, 15]);
     expect(niceTicks(38)).toEqual([0, 10, 20, 30, 40]);
     expect(niceTicks(0)).toEqual([0, 1]);
-  });
-
-  it('classe les catégories les plus jetées', () => {
-    expect(topWastedCategories(events, new Date(2026, 10, 1))).toEqual([
-      { category: 'viande', count: 1, value: 5 },
-      { category: 'laitier', count: 1, value: 1.5 },
-    ]);
   });
 });
 

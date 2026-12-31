@@ -1,7 +1,7 @@
 import { addDays } from '@/domain/dates';
 import type { Item } from '@/domain/inventory';
 import { DEFAULT_NOTIFICATION_SETTINGS, formatTime, joinNames, parseProductAction, planNotifications } from '@/domain/notifications';
-import { eventValue, formatEuros, periodStats, startOfMonth } from '@/domain/stats';
+import { formatEuros } from '@/domain/stats';
 
 const morning = new Date(2026, 10, 13, 9, 0); // vendredi 13 novembre, 9 h
 
@@ -95,38 +95,8 @@ describe('planNotifications', () => {
   });
 });
 
-describe('statistiques du mois', () => {
-  const now = new Date(2026, 10, 24);
-  const ev = (type: string, day: number, value: number | null = null, category = 'laitier') => ({
-    type, category, value, createdAt: new Date(2026, 10, day),
-  });
-
-  it('calcule la part sauvée et le montant jeté', () => {
-    const s = periodStats(
-      [ev('consomme', 2), ev('consomme', 5), ev('consomme', 9), ev('jete', 10, 1.4), ev('ajout', 1), ev('partiel', 3)],
-      startOfMonth(now),
-    );
-    expect(s).toEqual({ consumed: 3, discarded: 1, savedPct: 75, wastedValue: 1.4, wastedEstimated: false });
-  });
-
-  it('estime la valeur quand le prix est inconnu', () => {
-    expect(eventValue({ value: null, category: 'viande' })).toBe(5);
-    expect(eventValue({ value: null, category: 'inconnue' })).toBe(2.5);
-    const s = periodStats([ev('jete', 4, null, 'viande')], startOfMonth(now));
-    expect(s).toMatchObject({ wastedValue: 5, wastedEstimated: true, savedPct: 0 });
-  });
-
-  it('ignore le mois précédent et les événements annulés', () => {
-    const s = periodStats(
-      [{ ...ev('jete', 1), createdAt: new Date(2026, 9, 30) }, { ...ev('consomme', 3), deletedAt: new Date() }],
-      startOfMonth(now),
-    );
-    expect(s.savedPct).toBeNull();
-  });
-
-  it('formate les euros', () => {
-    expect(formatEuros(4.8)).toBe('4,80 €');
-  });
+it('formate les euros', () => {
+  expect(formatEuros(4.8)).toBe('4,80 €');
 });
 
 describe('idée de recette dans le rappel', () => {

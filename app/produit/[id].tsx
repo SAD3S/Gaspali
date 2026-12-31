@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, Field, FreshnessBadge, ProductAvatar, showDialog, Text, useSnackbar } from '@/components/ui';
-import { consumePart, markOpened, moveTo, setStatus, unmarkOpened, updateItem } from '@/db/inventoryRepo';
+import { consumePart, markOpened, moveTo, unmarkOpened, updateItem } from '@/db/inventoryRepo';
 import { updateProductDetails } from '@/db/productsRepo';
 import { addShopping, removeShopping, shoppingQuery } from '@/db/shoppingRepo';
 import { resolveIngredient } from '@/domain/ingredientMatch';
@@ -20,7 +20,8 @@ import { roundForDisplay } from '@/domain/units';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
 import { ItemForm } from '@/features/inventory/ItemForm';
-import { finishMessage, itemWorth } from '@/domain/prices';
+import { useFinish } from '@/features/inventory/useFinish';
+import { itemWorth } from '@/domain/prices';
 import { formatEuros } from '@/domain/stats';
 import { useItem, useItemHistory } from '@/features/inventory/hooks';
 import { pickProductPhoto } from '@/services/photos';
@@ -42,6 +43,7 @@ export default function Produit() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, freshness } = useTheme();
   const snackbar = useSnackbar();
+  const finishItem = useFinish();
   const item = useItem(id);
   const history = useItemHistory(id);
   const authorName = useAuthorName();
@@ -118,8 +120,7 @@ export default function Produit() {
   };
 
   const finish = (status: 'consomme' | 'jete') => {
-    const undo = setStatus(item.id, status);
-    snackbar.show(finishMessage(item.name, status, item.row), undo);
+    finishItem(item.row, status);
     router.back();
   };
 

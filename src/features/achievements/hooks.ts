@@ -1,37 +1,47 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMemo } from 'react';
-import { dailyActivityQuery } from '@/db/inventoryRepo';
-import { computeBadges, wasteFreeStreak, weeklyChallenge, type Badge, type Challenge, type Streak } from '@/domain/achievements';
+import { progressEventsQuery } from '@/db/inventoryRepo';
+import { computeBadges, weeklyChallenge, weeklyRegularity, type Badge, type Challenge, type Regularity } from '@/domain/achievements';
+import { monthlyProgress, overdueStock, toActs, type MonthProgress, type Overdue } from '@/domain/progress';
+import { useInventory } from '@/features/inventory/hooks';
 import { useAllRecipes, usePlan } from '@/features/recipes/hooks';
 
-/** « 2026-11-26 » → midi ce jour-là (heure locale), pour rester dans le bon jour. */
-const noonOf = (day: string) => {
-  const [y, m, d] = day.split('-').map(Number);
-  return new Date(y!, m! - 1, d!, 12);
-};
-
-export interface Achievements {
-  streak: Streak;
+export interface ProgressData {
+  regularity: Regularity;
   challenge: Challenge;
   badges: Badge[];
   unlocked: number;
+  /** Les 6 derniers mois, le mois en cours en dernier. */
+  months: MonthProgress[];
+  overdue: Overdue[];
   /** L'historique est chargé (avant : tout vaut zéro). */
   ready: boolean;
 }
 
-/** Série, défi de la semaine et badges du foyer, à jour en direct. */
-export function useAchievements(): Achievements {
-  // Résumé par jour calculé par la base : léger même après des mois d'utilisation.
-  const { data, updatedAt } = useLiveQuery(dailyActivityQuery());
+/** Tous les chiffres du foyer, à jour en direct : une seule source pour Progrès, l'accueil et les fêtes. */
+export function useProgress(): ProgressData {
+  const { data, updatedAt } = useLiveQuery(progressEventsQuery());
+  const items = useInventory();
   const plan = usePlan();
   const recipes = useAllRecipes();
   const personal = recipes.filter((r) => r.source !== 'base').length;
   // Change de jour : recalcul au moins une fois par heure via la clé.
   const hour = Math.floor(Date.now() / 3600000);
+  const acts = useMemo(() => toActs(data ?? []), [data]);
+  const added = useMemo(() => (data ?? []).filter((e) => e.type === 'ajout').length, [data]);
   return useMemo(() => {
-    const events = (data ?? []).map((r) => ({ type: r.type, category: 'autre', value: Number(r.value), count: Number(r.count), createdAt: noonOf(r.day) }));
-    const input = { events, meals: plan, personalRecipes: personal, now: new Date() };
+    const now = new Date();
+    const overdue = overdueStock(items, now);
+    const input = { acts, added, overdue, meals: plan, personalRecipes: personal, now };
     const badges = computeBadges(input);
-    return { streak: wasteFreeStreak(input.events, input.now), challenge: weeklyChallenge(input), badges, unlocked: badges.filter((b) => b.unlocked).length, ready: updatedAt !== undefined };
-  }, [data, plan, personal, hour, updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+    return {
+      regularity: weeklyRegularity(acts, now),
+      challenge: weeklyChallenge(input),
+      badges,
+      unlocked: badges.filter((b) => b.unlocked).length,
+      months: monthlyProgress(acts, overdue, 6, now),
+      overdue,
+      ready: updatedAt !== undefined,
+    };
+  }, [acts, added, items, plan, personal, hour, updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 }

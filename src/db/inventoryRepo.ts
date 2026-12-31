@@ -1,6 +1,7 @@
-import { and, desc, eq, gte, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, like } from 'drizzle-orm';
 import { addDays } from '@/domain/dates';
-import { AVERAGE_PRICE } from '@/domain/stats';
+import { factsFor, parseFacts, WASTE_CAUSES, type EventFacts, type WasteCause } from '@/domain/progress';
+import { convert } from '@/domain/units';
 import type { DateType } from '@/domain/freshness';
 import { getCategory, type Location } from '@/domain/categories';
 import { consumePartially, freezerExtension, normalizeText, openItem, thawPlan, type Item, type ItemStatus } from '@/domain/inventory';
@@ -60,6 +61,26 @@ function logEvent(r: InventoryRow, type: EventType, quantity: number | null, det
   trackInsert('events', values);
   return values.id;
 }
+
+/** Part du produit acheté que représente `quantity` (1 yaourt sur les 4 du départ : 0,25). */
+function fractionOf(r: InventoryRow, quantity: number): number {
+  const added = db
+    .select({ quantity: events.quantity, unit: events.unit })
+    .from(events)
+    .where(and(eq(events.itemId, r.id), eq(events.type, 'ajout'), isNull(events.deletedAt)))
+    .get();
+  const start = added?.quantity != null ? convert(added.quantity, added.unit, r.unit) : null;
+  // Quantité corrigée à la hausse ou unité changée : on repart de ce qui est en stock.
+  const total = Math.max(start ?? 0, r.quantity);
+  return total > 0 ? quantity / total : 1;
+}
+
+function facts(r: InventoryRow, quantity: number, extra: Partial<EventFacts> = {}): string {
+  return JSON.stringify({ ...factsFor(rowToItem(r), fractionOf(r, quantity)), ...extra });
+}
+
+/** Annulation d'une action ; `eventId` permet d'y ajouter une précision (cause du gaspillage). */
+export type Undo = (() => void) & { eventId?: string };
 
 /** Annule un événement (suppression douce, pour qu'elle se synchronise aussi). */
 function cancelEvent(id: string): void {
@@ -144,17 +165,18 @@ export function undoAdd(ids: string[]): void {
 }
 
 /** Passe en consommé / jeté. Renvoie une fonction d'annulation. */
-export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>): () => void {
+export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>): Undo {
   const before = getItem(id);
   if (!before) return () => {};
   updateItem(id, { status });
-  const eventId = logEvent(before, status === 'consomme' ? 'consomme' : 'jete', before.quantity);
+  const eventId = logEvent(before, status === 'consomme' ? 'consomme' : 'jete', before.quantity, facts(before, before.quantity));
   const restocked = maybeRestock(before);
-  return () => {
+  const undo = () => {
     updateItem(id, { status: before.status });
     cancelEvent(eventId);
     if (restocked) removeShopping(restocked);
   };
+  return Object.assign(undo, { eventId });
 }
 
 /**
@@ -170,7 +192,7 @@ export function consumePart(id: string, remaining: number, { open = true }: { op
   // Le prix suit ce qui reste : sinon la valeur du reste serait surestimée.
   const price = before.price != null && before.quantity > 0 ? Math.round(((before.price * r.remaining) / before.quantity) * 100) / 100 : before.price;
   updateItem(id, { quantity: r.remaining, price, ...opened });
-  const eventId = logEvent(before, 'partiel', r.consumed);
+  const eventId = logEvent(before, 'partiel', r.consumed, facts(before, r.consumed));
   return () => {
     updateItem(id, { quantity: before.quantity, price: before.price, openedAt: before.openedAt, expiresAt: before.expiresAt });
     cancelEvent(eventId);
@@ -227,7 +249,12 @@ export function moveTo(id: string, location: Location, extendForFreezer: boolean
     ...(ext ? { expiresAt: ext.expiresAt, dateType: 'DDM' as const } : {}),
     ...(thaw ? { expiresAt: thaw.expiresAt, dateType: 'DLC' as const, thawedAt: new Date() } : {}),
   });
-  return () => updateItem(id, { location: before.location, expiresAt: before.expiresAt, dateType: before.dateType, thawedAt: before.thawedAt });
+  // Congeler est un geste anti-gaspi : noté avec les jours qui restaient.
+  const eventId = location === 'congelo' && before.location !== 'congelo' ? logEvent(before, 'modif', before.quantity, facts(before, before.quantity, { frozen: true })) : null;
+  return () => {
+    updateItem(id, { location: before.location, expiresAt: before.expiresAt, dateType: before.dateType, thawedAt: before.thawedAt });
+    if (eventId) cancelEvent(eventId);
+  };
 }
 
 /** « Congèle-le ! » : au congélateur avec sa nouvelle date. Renvoie l'annulation. */
@@ -239,10 +266,6 @@ export function freezeItem(id: string): () => void {
 
 export function historyQuery(itemId: string) {
   return db.select().from(events).where(and(eq(events.itemId, itemId), isNull(events.deletedAt))).orderBy(desc(events.createdAt));
-}
-
-export function eventsSinceQuery(from: Date) {
-  return db.select().from(events).where(and(gte(events.createdAt, from), isNull(events.deletedAt)));
 }
 
 export function inStockQuery() {
@@ -271,7 +294,7 @@ export function seedDemo(): void {
   const biscottes = db.select().from(inventoryItems).where(eq(inventoryItems.name, 'Biscottes complètes')).get();
   if (biscottes) updateItem(biscottes.id, { openedAt: d(-3) });
   // Historique des 5 derniers mois, pour que l'écran Statistiques ait quelque chose à montrer.
-  if (!db.select().from(events).where(eq(events.detail, 'demo')).get()) {
+  if (!db.select().from(events).where(like(events.detail, '%"demo"%')).get()) {
     const { householdId, userId } = ownership();
     const history: [number, string, string, number, number][] = [
       // [mois en arrière, catégorie, type, nombre, valeur unitaire]
@@ -288,7 +311,7 @@ export function seedDemo(): void {
         const values = {
           id: newId(), householdId, createdAt: at, updatedAt: at, deletedAt: null, itemId: newId(),
           type: type as 'consomme' | 'jete', productName: getCategory(category).label, category,
-          quantity: 1, unit: 'pièce', value, detail: 'demo', authorId: userId,
+          quantity: 1, unit: 'pièce', value, detail: JSON.stringify({ demo: true, f: 1, left: i % 4, sure: true, ...(type === 'jete' ? { cause: WASTE_CAUSES[i % 3]!.id } : {}) }), authorId: userId,
         };
         db.insert(events).values(values).run();
         trackInsert('events', values);
@@ -325,26 +348,37 @@ export function lastPaidPrice(productId: string | null, name: string): { value: 
   return hit && hit.value != null ? { value: hit.value, quantity: hit.quantity, at: hit.at } : null;
 }
 
-/**
- * Historique résumé par jour et par type d'action (défis et badges) : quelques centaines de lignes
- * par an au lieu de tous les événements. La valeur d'une action sans prix est estimée par catégorie,
- * comme dans les statistiques. Les données de démonstration sont ignorées.
- */
-export function dailyActivityQuery() {
-  const estimate = sql.raw(
-    `CASE category ${Object.entries(AVERAGE_PRICE).map(([c, v]) => `WHEN '${c}' THEN ${v}`).join(' ')} ELSE ${AVERAGE_PRICE.autre} END`,
-  );
-  const day = sql<string>`date(${events.createdAt} / 1000, 'unixepoch', 'localtime')`;
+/** Tout l'historique, réduit aux colonnes utiles aux chiffres (Progrès, défis, badges). */
+export function progressEventsQuery() {
   return db
-    .select({
-      day,
-      type: events.type,
-      count: sql<number>`count(*)`,
-      value: sql<number>`sum(coalesce(${events.value}, ${estimate}))`,
-    })
+    .select({ type: events.type, category: events.category, value: events.value, createdAt: events.createdAt, detail: events.detail })
     .from(events)
-    .where(and(isNull(events.deletedAt), or(isNull(events.detail), ne(events.detail, 'demo'))))
-    .groupBy(day, events.type);
+    .where(isNull(events.deletedAt));
+}
+
+/** Indique pourquoi un produit a été jeté (facultatif, après coup). */
+export function setWasteCause(eventId: string, cause: WasteCause): void {
+  const row = db.select({ detail: events.detail }).from(events).where(eq(events.id, eventId)).get();
+  if (!row) return;
+  const patch = { detail: JSON.stringify({ ...parseFacts(row.detail), cause }), updatedAt: new Date() };
+  db.update(events).set(patch).where(eq(events.id, eventId)).run();
+  trackPatch('events', eventId, patch);
+}
+
+/**
+ * « Je ne sais plus » : retire des produits sans rien inventer (ni mangés, ni jetés). Renvoie l'annulation.
+ */
+export function forgetItems(ids: string[]): () => void {
+  const now = new Date();
+  const set = (deletedAt: Date | null) => {
+    for (const id of ids) {
+      const patch = { deletedAt, updatedAt: new Date() };
+      db.update(inventoryItems).set(patch).where(eq(inventoryItems.id, id)).run();
+      trackPatch('inventory_items', id, patch);
+    }
+  };
+  set(now);
+  return () => set(null);
 }
 
 /**

@@ -1,80 +1,69 @@
-import { computeBadges, startOfWeek, wasteFreeStreak, weeklyChallenge, type AchievementEvent } from '@/domain/achievements';
+import { computeBadges, startOfWeek, weeklyChallenge, weeklyRegularity, type AchievementInput } from '@/domain/achievements';
+import { addDays } from '@/domain/dates';
+import type { Act } from '@/domain/progress';
 
-const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h);
-const ev = (type: string, date: Date, value: number | null = 2): AchievementEvent => ({ type, category: 'laitier', value, createdAt: date });
+const now = new Date(2026, 10, 25, 12); // mercredi
+const monday = startOfWeek(now);
+const act = (at: Date, kind: Act['kind'] = 'mange', extra: Partial<Act> = {}): Act => ({ kind, at, day: at, amount: 1, value: 2, estimated: false, rescued: false, cause: null, category: 'laitier', ...extra });
+const week = (ago: number, days = 3, kind: Act['kind'] = 'mange') => Array.from({ length: days }, (_, i) => act(addDays(monday, -7 * ago + i), kind));
+const input = (extra: Partial<AchievementInput> = {}): AchievementInput => ({ acts: [], added: 0, overdue: [], meals: [], personalRecipes: 0, now, ...extra });
+const badge = (i: AchievementInput, id: string) => computeBadges(i).find((b) => b.id === id)!;
 
-describe('série sans gaspillage', () => {
-  it('compte depuis le premier jour d’utilisation, et repart après un produit jeté', () => {
-    const events = [ev('ajout', at(2026, 11, 1)), ev('jete', at(2026, 11, 10)), ev('consomme', at(2026, 11, 20))];
-    const s = wasteFreeStreak(events, at(2026, 11, 25));
-    expect(s.current).toBe(15); // du 11 au 25 inclus
-    expect(s.best).toBe(15);
-    expect(wasteFreeStreak(events, at(2026, 11, 12)).current).toBe(2);
-    // Avant : 1er → 9 novembre = 9 jours.
-    expect(wasteFreeStreak(events.slice(0, 2), at(2026, 11, 10)).best).toBe(9);
-    expect(wasteFreeStreak(events.slice(0, 2), at(2026, 11, 10)).current).toBe(0);
+describe('régularité', () => {
+  it('ne démarre pas sans geste : le silence ne rapporte rien', () => {
+    expect(weeklyRegularity([], now)).toMatchObject({ current: 0, started: false });
   });
-  it('ignore les événements annulés et les données de démo', () => {
-    expect(wasteFreeStreak([{ ...ev('jete', at(2026, 11, 1)), deletedAt: at(2026, 11, 1) }], at(2026, 11, 3)).started).toBe(false);
-    expect(wasteFreeStreak([{ ...ev('jete', at(2026, 11, 1)), detail: 'demo' }], at(2026, 11, 3)).started).toBe(false);
+  it('compte les semaines avec 3 jours de gestes, même quand on jette', () => {
+    expect(weeklyRegularity([...week(2), ...week(1, 3, 'jete')], now)).toMatchObject({ current: 2, daysThisWeek: 0 });
+    expect(weeklyRegularity([...week(1), ...week(0)], now)).toMatchObject({ current: 2, daysThisWeek: 3 });
+  });
+  it('pardonne une semaine manquée, pas deux de suite', () => {
+    expect(weeklyRegularity([...week(3), ...week(1)], now)).toMatchObject({ current: 2, joker: true });
+    expect(weeklyRegularity([...week(4), ...week(1)], now)).toMatchObject({ current: 1 });
   });
 });
 
 describe('défi de la semaine', () => {
-  it('change chaque lundi et suit l’avancement', () => {
-    const ids = new Set([0, 7, 14, 21].map((d) => weeklyChallenge({ events: [], meals: [], personalRecipes: 0, now: at(2026, 11, 23 + d) }).id));
-    expect(ids.size).toBe(4);
-    expect(startOfWeek(at(2026, 11, 25)).getDate()).toBe(23); // mercredi → lundi 23
+  const at = (id: string, i: (d: Date) => Partial<AchievementInput>) => {
+    for (let k = 0; k < 4; k++) {
+      const d = addDays(now, 7 * k);
+      const c = weeklyChallenge(input({ ...i(startOfWeek(d)), now: d }));
+      if (c.id === id) return c;
+    }
+    throw new Error(id);
+  };
+  it('change chaque semaine et boucle sur 4 défis', () => {
+    expect(new Set([0, 1, 2, 3].map((k) => weeklyChallenge(input({ now: addDays(now, 7 * k) })).id)).size).toBe(4);
   });
-  it('zéro gâchis : raté dès qu’un produit est jeté', () => {
-    // Trouve une semaine « zéro gâchis ».
-    let now = at(2026, 11, 25);
-    while (weeklyChallenge({ events: [], meals: [], personalRecipes: 0, now }).id !== 'zero-gachis') now = new Date(now.getTime() + 7 * 86400000);
-    const ok = weeklyChallenge({ events: [], meals: [], personalRecipes: 0, now });
-    expect(ok.current).toBe(3); // lundi → mercredi
-    expect(ok.failed).toBe(false);
-    const ko = weeklyChallenge({ events: [ev('jete', now)], meals: [], personalRecipes: 0, now });
-    expect(ko.failed).toBe(true);
-    expect(ko.current).toBe(0);
+  it('« Un frigo à jour » n’est pas réussi avec des produits dépassés sans réponse', () => {
+    const acts = (m: Date) => [0, 1, 2].map((i) => act(addDays(m, i)));
+    expect(at('a-jour', (m) => ({ acts: acts(m) })).done).toBe(true);
+    const blocked = at('a-jour', (m) => ({ acts: acts(m), overdue: [{ day: m, category: 'laitier', late: 1 }] }));
+    expect(blocked).toMatchObject({ done: false, progressLabel: 'Il reste 1 produit à trier' });
+  });
+  it('compte les produits finis en parts', () => {
+    expect(at('finis-10', (m) => ({ acts: Array.from({ length: 4 }, () => act(m, 'mange', { amount: 0.25 })) })).current).toBe(1);
   });
 });
 
 describe('badges', () => {
-  it('se débloquent avec l’historique du foyer', () => {
-    const events: AchievementEvent[] = [ev('ajout', at(2026, 10, 1))];
-    for (let i = 0; i < 12; i++) events.push(ev('consomme', at(2026, 10, 5 + (i % 5))));
-    const meals = [1, 2, 3, 4, 5].map((d) => ({ date: `2026-11-0${d + 1}`, done: d < 3 }));
-    const badges = computeBadges({ events, meals, personalRecipes: 1, now: at(2026, 11, 25) });
-    const get = (id: string) => badges.find((b) => b.id === id)!;
-    expect(get('premier-pas').unlocked).toBe(true);
-    expect(get('sauveur-10').unlocked).toBe(true);
-    expect(get('sauveur-50')).toMatchObject({ unlocked: false, current: 12, target: 50 });
-    expect(get('semaine-parfaite').unlocked).toBe(true);
-    expect(get('mois-exemplaire').unlocked).toBe(true); // 12 consommés, 0 jeté en octobre
-    expect(get('organise').unlocked).toBe(true);
-    expect(get('createur').unlocked).toBe(true);
-    expect(get('chef')).toMatchObject({ unlocked: false, current: 2 });
+  it('« Semaine parfaite » demande de vrais produits finis et aucun oubli', () => {
+    const acts = Array.from({ length: 5 }, () => act(addDays(monday, -5)));
+    expect(badge(input(), 'semaine-parfaite').unlocked).toBe(false);
+    expect(badge(input({ acts }), 'semaine-parfaite').unlocked).toBe(true);
+    expect(badge(input({ acts, overdue: [{ day: addDays(monday, -4), category: 'laitier', late: 6 }] }), 'semaine-parfaite').unlocked).toBe(false);
   });
-});
-
-describe('résumé par jour', () => {
-  it('donne les mêmes badges et le même défi qu’un événement par action', () => {
-    const events: AchievementEvent[] = [ev('ajout', at(2026, 10, 1))];
-    for (let i = 0; i < 12; i++) events.push(ev('consomme', at(2026, 10, 5 + (i % 5))));
-    events.push(ev('jete', at(2026, 11, 3)));
-    // Même historique résumé : une ligne par jour et par type, avec le nombre et la valeur totale.
-    const byDay = new Map<string, AchievementEvent>();
-    for (const e of events) {
-      const k = `${e.createdAt.toDateString()}|${e.type}`;
-      const cur = byDay.get(k);
-      byDay.set(k, cur ? { ...cur, count: (cur.count ?? 1) + 1, value: (cur.value ?? 0) + (e.value ?? 0) } : { ...e, count: 1 });
-    }
-    const summary = [...byDay.values()];
-    const now = at(2026, 11, 25);
-    const a = computeBadges({ events, meals: [], personalRecipes: 0, now });
-    const b = computeBadges({ events: summary, meals: [], personalRecipes: 0, now });
-    expect(b).toEqual(a);
-    expect(wasteFreeStreak(summary, now)).toEqual(wasteFreeStreak(events, now));
-    expect(weeklyChallenge({ events: summary, meals: [], personalRecipes: 0, now })).toEqual(weeklyChallenge({ events, meals: [], personalRecipes: 0, now }));
+  it('« De justesse » ne compte que les produits vraiment sauvés', () => {
+    const acts = [act(now, 'mange', { value: 40 }), act(now, 'mange', { value: 12, rescued: true })];
+    expect(badge(input({ acts }), 'justesse-30').current).toBe(12);
+  });
+  it('« Mois exemplaire » attend un mois terminé et compte les dépassés', () => {
+    const oct = Array.from({ length: 10 }, (_, i) => act(new Date(2026, 9, i + 2)));
+    expect(badge(input({ acts: oct }), 'mois-exemplaire').unlocked).toBe(true);
+    const overdue = Array.from({ length: 3 }, () => ({ day: new Date(2026, 9, 9), category: 'laitier', late: 40 }));
+    expect(badge(input({ acts: oct, overdue }), 'mois-exemplaire').unlocked).toBe(false);
+  });
+  it('récompense l’honnêteté : dire pourquoi on jette', () => {
+    expect(badge(input({ acts: Array.from({ length: 5 }, () => act(now, 'jete', { cause: 'oublie' })) }), 'franc').unlocked).toBe(true);
   });
 });
