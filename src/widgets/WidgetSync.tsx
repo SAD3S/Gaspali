@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { shoppingQuery } from '@/db/shoppingRepo';
 import { useInventory } from '@/features/inventory/hooks';
+import { useSettings } from '@/features/settings/settings';
 import { buildSnapshot, WIDGET_SNAPSHOT_KEY } from './snapshot';
 
 /** Tient les widgets de l'écran d'accueil à jour (inventaire et courses, y compris venant du foyer). */
@@ -13,12 +14,13 @@ export function WidgetSync() {
 
 function AndroidWidgetSync() {
   const items = useInventory();
+  const { aisleOrder } = useSettings();
   const { data: shopping } = useLiveQuery(shoppingQuery());
 
   useEffect(() => {
     const t = setTimeout(async () => {
       try {
-        const snapshot = buildSnapshot(items, shopping ?? []);
+        const snapshot = buildSnapshot(items, shopping ?? [], aisleOrder);
         const json = JSON.stringify(snapshot);
         if (json === (await AsyncStorage.getItem(WIDGET_SNAPSHOT_KEY))) return;
         await AsyncStorage.setItem(WIDGET_SNAPSHOT_KEY, json);
@@ -32,7 +34,7 @@ function AndroidWidgetSync() {
       }
     }, 1000);
     return () => clearTimeout(t);
-  }, [items, shopping]);
+  }, [items, shopping, aisleOrder]);
 
   return null;
 }

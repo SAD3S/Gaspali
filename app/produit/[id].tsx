@@ -1,12 +1,12 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isOffImage } from '@/domain/productImage';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
+import { AlertTriangle, CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, Hand, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, Field, FreshnessBadge, ProductAvatar, showDialog, Text, useSnackbar } from '@/components/ui';
-import { consumePart, markOpened, moveTo, unmarkOpened, updateItem } from '@/db/inventoryRepo';
+import { consumePart, markOpened, moveTo, setClaim, unmarkOpened, updateItem } from '@/db/inventoryRepo';
 import { updateProductDetails } from '@/db/productsRepo';
 import { addShopping, removeShopping, shoppingQuery } from '@/db/shoppingRepo';
 import { resolveIngredient } from '@/domain/ingredientMatch';
@@ -14,12 +14,14 @@ import type { EventRow } from '@/db/schema';
 import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/domain/categories';
 import { formatLongDate, relativeDayLabel, daysBetween } from '@/domain/dates';
 import { assess, freshnessAdvice, isUnsafe } from '@/domain/freshness';
+import { claimOf } from '@/domain/claims';
 import { defaultExpiry, formatDuration, freezerExtension, normalizeText, thawPlan } from '@/domain/inventory';
 import { formatQuantity } from '@/domain/quantity';
 import { roundForDisplay } from '@/domain/units';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
 import { ItemForm } from '@/features/inventory/ItemForm';
+import { useClaims } from '@/features/inventory/useClaims';
 import { useFinish } from '@/features/inventory/useFinish';
 import { itemWorth } from '@/domain/prices';
 import { formatEuros } from '@/domain/stats';
@@ -29,6 +31,8 @@ import { useAuthorName } from '@/features/account/hooks';
 import { useReservations } from '@/features/recipes/hooks';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const EVENT_LABELS: Record<EventRow['type'], string> = {
   ajout: 'Ajouté',
@@ -47,6 +51,7 @@ export default function Produit() {
   const item = useItem(id);
   const history = useItemHistory(id);
   const authorName = useAuthorName();
+  const claims = useClaims();
   const reservation = useReservations().get(id);
   const { data: shopping } = useLiveQuery(shoppingQuery());
   const [partialOpen, setPartialOpen] = useState(false);
@@ -314,6 +319,24 @@ export default function Produit() {
           </>
         )}
 
+        {inStock && claims.shared && (
+          <Card style={styles.reserved}>
+            <Hand size={20} color={colors.primaryText} />
+            <Text variant="body" style={styles.flex}>
+              {claims.mine(item.id) ? 'Tu t’en occupes' : claims.others.has(item.id) ? capitalize(claims.label(item.id)!) : 'Qui s’en occupe ?'}
+            </Text>
+            <Button
+              label={claims.mine(item.id) ? 'Finalement non' : claims.others.has(item.id) ? 'Je le prends' : 'Je m’en occupe'}
+              variant="soft"
+              onPress={() => {
+                const on = !claims.mine(item.id);
+                const undo = setClaim(item.id, on);
+                snackbar.show(on ? `${item.name} : ton foyer voit que tu t’en occupes` : `${item.name} est à nouveau à prendre`, undo);
+              }}
+            />
+          </Card>
+        )}
+
         <Button
           label={inShopping ? 'Déjà dans la liste de courses' : 'Ajouter aux courses'}
           variant="soft"
@@ -330,12 +353,12 @@ export default function Produit() {
 
         <Text variant="overline" tone="secondary" style={{ marginTop: 8 }}>Historique</Text>
         <Card style={{ paddingVertical: 6 }}>
-          {history.map((e, i) => {
+          {history.filter((e) => claimOf(e.detail) !== false).map((e, i) => {
             const days = daysBetween(new Date(), e.createdAt);
             return (
               <View key={e.id} style={[styles.histRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
                 <Text variant="body" style={styles.flex}>
-                  {EVENT_LABELS[e.type]}
+                  {claimOf(e.detail) ? 'Pris en charge' : EVENT_LABELS[e.type]}
                   {e.quantity != null && e.type !== 'ajout' ? ` · ${formatQuantity(e.quantity, e.unit ?? '')}` : ''}
                   {authorName(e.authorId) ? ` par ${authorName(e.authorId)}` : ''}
                 </Text>

@@ -39,6 +39,8 @@ export interface PlannedNotification {
   itemIds: string[];
   /** Un seul produit concerné : la notification porte des boutons. */
   itemId?: string;
+  /** Écran ouvert au toucher (sinon la fiche du produit, ou le frigo). */
+  url?: string;
   /** Boutons affichés : jamais « cuisiner » ni « congeler » pour un produit à risque. */
   actions?: ProductActionSet;
 }
@@ -61,6 +63,11 @@ export const ACTION_LABELS: Record<ProductAction, string> = {
 export function parseProductAction(actionId: string): ProductAction | null {
   return Object.hasOwn(ACTION_LABELS, actionId) ? (actionId as ProductAction) : null;
 }
+
+/** Jours programmés d'avance : les rappels continuent même si l'app n'est pas ouverte. */
+export const PLAN_DAYS = 10;
+/** Sans ouverture de l'app depuis ce nombre de jours : un seul mot pour reprendre, puis plus rien. */
+export const RETURN_DAYS = 10;
 
 /** Rappels d'un produit dépassé : le lendemain, puis 3 et 7 jours après. Ensuite l'app s'en charge. */
 export const OVERDUE_REMINDER_DAYS = [1, 3, 7];
@@ -89,9 +96,11 @@ export function planNotifications(
   items: Item[],
   settings: NotificationSettings,
   now: Date = new Date(),
-  days = 7,
+  days = PLAN_DAYS,
   /** Idée de recette du jour (« Gratin poulet-épinards »), calculée pour la date donnée. */
   recipeHint?: (day: Date) => string | null,
+  /** Produits dont quelqu'un d'autre du foyer s'occupe : pas de rappel ici, sauf le dernier jour. */
+  others: ReadonlySet<string> = new Set(),
 ): PlannedNotification[] {
   if (!settings.dailyEnabled && !settings.dlcEveEnabled) return [];
   const stock = items.filter((i) => i.status === 'en_stock');
@@ -103,7 +112,7 @@ export function planNotifications(
     if (fireAt.getTime() <= now.getTime()) continue;
 
     const all = stock.map((item) => ({ item, f: assess(item, day) }));
-    const evaluated = all.filter(({ f }) => f.daysLeft >= 0 && f.reason === null);
+    const evaluated = all.filter(({ item, f }) => f.daysLeft >= 0 && f.reason === null && !(others.has(item.id) && f.daysLeft >= 1));
     const overdue = settings.dailyEnabled ? all.filter(({ f }) => isUnsafe(f) && OVERDUE_REMINDER_DAYS.includes(-f.daysLeft)) : [];
     // Chaque catégorie a son délai : la viande peut être annoncée 3 jours avant, les yaourts la veille.
     const soon = evaluated.filter(({ item, f }) => f.daysLeft <= leadDaysFor(settings, item.category));
@@ -148,10 +157,28 @@ export function planNotifications(
       !single ? undefined : isUnsafe(single.f) ? 'a_ecarter' : freezerExtension(single.item, day) ? 'a_finir_congelable' : 'a_finir';
     out.push({
       id: `digest-${dayKey(day)}`, date: fireAt, title, body, itemIds: cited.map(({ item }) => item.id),
-      ...(single ? { itemId: single.item.id, actions } : {}),
+      ...(single ? { itemId: single.item.id, actions } : !chosen.length ? { url: '/tri' } : {}),
     });
   }
   return out;
+}
+
+/**
+ * « On fait le point ? » : l'app n'a pas été ouverte depuis dix jours, son stock n'est sans doute
+ * plus le bon. Reprogrammé (donc repoussé) à chaque ouverture ; un seul message, sans reproche.
+ */
+export function planReturn(items: Item[], settings: NotificationSettings, now: Date = new Date()): PlannedNotification | null {
+  const n = items.filter((i) => i.status === 'en_stock').length;
+  if (!settings.dailyEnabled || !n) return null;
+  const day = addDays(startOfDay(now), RETURN_DAYS);
+  return {
+    id: `digest-${dayKey(day)}`,
+    date: new Date(day.getFullYear(), day.getMonth(), day.getDate(), settings.hour, settings.minute),
+    title: 'On fait le point sur ton frigo ?',
+    body: `${n} produit${n > 1 ? 's y sont encore notés' : ' y est encore noté'}. Dis-moi en une minute ce qui est mangé, je m’occupe du reste.`,
+    itemIds: [],
+    url: '/tri',
+  };
 }
 
 /** « 18:00 » */

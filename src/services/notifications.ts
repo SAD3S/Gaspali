@@ -88,7 +88,7 @@ export async function reschedule(plan: PlannedNotification[]): Promise<void> {
       content: {
         title: n.title,
         body: n.body,
-        data: n.itemId ? { url: `/produit/${n.itemId}`, itemId: n.itemId } : { url: '/inventaire' },
+        data: n.itemId ? { url: `/produit/${n.itemId}`, itemId: n.itemId } : { url: n.url ?? '/inventaire' },
         ...(n.actions ? { categoryIdentifier: n.actions } : {}),
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.date, channelId: CHANNEL_ID },

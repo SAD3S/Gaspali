@@ -284,6 +284,21 @@ export function suggestExpiry(p: { name: string; productId?: string | null; cate
   return { expiresAt: defaultExpiry(p.category, p.location, bought), dateType: getCategory(p.category).dateType, from: 0 };
 }
 
+/** « Je m'en occupe » (ou plus). Renvoie l'annulation. */
+export function setClaim(id: string, claim: boolean): () => void {
+  const row = getItem(id);
+  if (!row) return () => {};
+  const eventId = logEvent(row, 'modif', null, JSON.stringify({ claim }));
+  return () => cancelEvent(eventId);
+}
+
+export function claimsQuery() {
+  return db
+    .select({ itemId: events.itemId, detail: events.detail, authorId: events.authorId, createdAt: events.createdAt })
+    .from(events)
+    .where(and(eq(events.type, 'modif'), like(events.detail, '%"claim"%'), isNull(events.deletedAt)));
+}
+
 export function historyQuery(itemId: string) {
   return db.select().from(events).where(and(eq(events.itemId, itemId), isNull(events.deletedAt))).orderBy(desc(events.createdAt));
 }
@@ -371,7 +386,7 @@ export function lastPaidPrice(productId: string | null, name: string): { value: 
 /** Tout l'historique, réduit aux colonnes utiles aux chiffres (Progrès, défis, badges). */
 export function progressEventsQuery() {
   return db
-    .select({ type: events.type, category: events.category, value: events.value, createdAt: events.createdAt, detail: events.detail })
+    .select({ type: events.type, category: events.category, value: events.value, createdAt: events.createdAt, detail: events.detail, authorId: events.authorId })
     .from(events)
     .where(isNull(events.deletedAt));
 }

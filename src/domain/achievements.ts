@@ -97,6 +97,8 @@ export interface Challenge {
   daysLeft: number;
   /** « 6 / 10 produits » */
   progressLabel: string;
+  /** Part de chaque membre (identifiant → nombre), pour un défi relevé à plusieurs. */
+  by: Record<string, number>;
 }
 
 const ROTATION: ChallengeId[] = ['a-jour', 'finis-10', 'cuisine-3', 'justesse-3'];
@@ -106,6 +108,15 @@ function weekIndex(monday: Date): number {
   return Math.round((monday.getTime() - new Date(2024, 0, 1).getTime()) / (7 * 86400000));
 }
 
+function shares(week: Act[], count: (list: Act[]) => number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const id of new Set(week.map((a) => a.by))) {
+    const n = id ? count(week.filter((a) => a.by === id)) : 0;
+    if (id && n > 0) out[id] = n;
+  }
+  return out;
+}
+
 export function weeklyChallenge(input: AchievementInput): Challenge {
   const now = input.now ?? new Date();
   const monday = startOfWeek(now);
@@ -113,9 +124,9 @@ export function weeklyChallenge(input: AchievementInput): Challenge {
   const daysLeft = daysBetween(startOfDay(now), next);
   const week = input.acts.filter((a) => a.at >= monday && a.at < next);
   const id = ROTATION[((weekIndex(monday) % ROTATION.length) + ROTATION.length) % ROTATION.length]!;
-  const make = (title: string, description: string, value: number, target: number, unit: string, extra?: { blocked: string }): Challenge => {
+  const make = (title: string, description: string, value: number, target: number, unit: string, extra?: { blocked: string }, by: Record<string, number> = {}): Challenge => {
     const current = Math.min(Math.floor(value + 0.001), target);
-    return { id, daysLeft, title, description, current, target, done: current >= target && !extra, progressLabel: extra?.blocked ?? `${current} / ${target} ${unit}` };
+    return { id, daysLeft, title, description, current, target, done: current >= target && !extra, progressLabel: extra?.blocked ?? `${current} / ${target} ${unit}`, by };
   };
 
   if (id === 'a-jour') {
@@ -123,14 +134,14 @@ export function weeklyChallenge(input: AchievementInput): Challenge {
     const n = input.overdue.length;
     // Des gestes ne suffisent pas s'il reste des produits dépassés sans réponse.
     const blocked = days >= ACTIVE_DAYS && n ? { blocked: `Il reste ${n} produit${n > 1 ? 's' : ''} à trier` } : undefined;
-    return make('Un frigo à jour', 'Note un geste 3 jours cette semaine, et ne laisse aucun produit dépassé sans réponse.', days, ACTIVE_DAYS, 'jours', blocked);
+    return make('Un frigo à jour', 'Note un geste 3 jours cette semaine, et ne laisse aucun produit dépassé sans réponse.', days, ACTIVE_DAYS, 'jours', blocked, shares(week, (l) => new Set(l.map((a) => startOfDay(a.at).getTime())).size));
   }
-  if (id === 'finis-10') return make('Finis 10 produits', 'Termine 10 produits de ton frigo cette semaine.', amount(week.filter((a) => a.kind === 'mange')), 10, 'produits');
+  if (id === 'finis-10') return make('Finis 10 produits', 'Termine 10 produits de ton frigo cette semaine.', amount(week.filter((a) => a.kind === 'mange')), 10, 'produits', undefined, shares(week, (l) => Math.round(amount(l.filter((a) => a.kind === 'mange')) * 10) / 10));
   if (id === 'cuisine-3') {
     const n = input.meals.filter((m) => m.done && parseDay(m.date) >= monday && parseDay(m.date) < next).length;
     return make('Cuisine 3 repas prévus', 'Planifie tes repas et cuisine-en 3 cette semaine.', n, 3, 'repas');
   }
-  return make('Sauve 3 produits de justesse', 'Mange ou congèle 3 produits dans leurs deux derniers jours.', week.filter((a) => a.rescued).length, 3, 'produits');
+  return make('Sauve 3 produits de justesse', 'Mange ou congèle 3 produits dans leurs deux derniers jours.', week.filter((a) => a.rescued).length, 3, 'produits', undefined, shares(week, (l) => l.filter((a) => a.rescued).length));
 }
 
 // ─── Badges ──────────────────────────────────────────────────────────────────

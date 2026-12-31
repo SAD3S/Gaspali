@@ -1,3 +1,4 @@
+import { claimOf } from './claims';
 import type { FreshnessInput } from './freshness';
 import { assess, isUnsafe } from './freshness';
 import { addDays, startOfDay } from './dates';
@@ -57,6 +58,7 @@ export interface ProgressEvent {
   category: string;
   value: number | null;
   createdAt: Date;
+  authorId?: string | null;
   deletedAt?: Date | null;
   detail?: string | null;
 }
@@ -75,6 +77,8 @@ export interface Act {
   rescued: boolean;
   cause: WasteCause | null;
   category: string;
+  /** Membre du foyer. */
+  by: string | null;
 }
 
 export const RESCUE_DAYS = 2;
@@ -83,6 +87,8 @@ export function toActs(events: ProgressEvent[]): Act[] {
   const out: Act[] = [];
   for (const e of events) {
     if (e.deletedAt || e.detail === 'demo') continue;
+    // « Je m'en occupe » n'est pas encore un geste.
+    if (claimOf(e.detail) !== null) continue;
     const facts = parseFacts(e.detail);
     const old = facts.f === undefined;
     const kind = e.type === 'consomme' || e.type === 'partiel' ? 'mange' : e.type === 'jete' ? 'jete' : facts.frozen ? 'congele' : 'autre';
@@ -101,6 +107,7 @@ export function toActs(events: ProgressEvent[]): Act[] {
       rescued: !old && (kind === 'mange' || kind === 'congele') && !!facts.sure && !facts.risk && left !== null && left >= 0 && left <= RESCUE_DAYS,
       cause: facts.cause ?? null,
       category: e.category,
+      by: e.authorId ?? null,
     });
   }
   return out;

@@ -4,17 +4,18 @@ import { useEffect } from 'react';
 import { useSnackbar } from '@/components/ui';
 import { freezeItem, getItem, rowToItem, setStatus } from '@/db/inventoryRepo';
 import { freezerExtension } from '@/domain/inventory';
-import { parseProductAction, planNotifications, type ProductAction } from '@/domain/notifications';
+import { parseProductAction, PLAN_DAYS, planNotifications, planReturn, type ProductAction } from '@/domain/notifications';
 import { finishMessage } from '@/domain/prices';
 import { suggestRecipes } from '@/domain/recipeEngine';
 import { useAllRecipes, useHouseholdPrefs } from '@/features/recipes/hooks';
+import { useClaims } from '@/features/inventory/useClaims';
 import { useInventory } from '@/features/inventory/hooks';
 import { useSettings } from '@/features/settings/settings';
 import { getPermission, notificationsSupported, reschedule } from '@/services/notifications';
 
 /**
  * Tient les notifications programmées à jour : à chaque changement de l'inventaire
- * (y compris venant d'un autre membre du foyer) ou des réglages, le plan des 7 prochains jours
+ * (y compris venant d'un autre membre du foyer) ou des réglages, le plan des 10 prochains jours
  * est recalculé. Au toucher d'une notification, ouvre l'écran des alertes (ou la fiche du produit).
  * Boutons d'une notification d'un seul produit : Cuisiner / Congeler / Déjà mangé / Jeté, faits à l'ouverture de l'appli
  * (le changement d'inventaire relance ensuite la programmation).
@@ -32,6 +33,7 @@ function NativeNotificationManager() {
   const { notifications, loaded, basics, equipment } = useSettings();
   const recipes = useAllRecipes();
   const { members } = useHouseholdPrefs();
+  const { others } = useClaims();
   const lastResponse = Notifications.useLastNotificationResponse();
   const { show } = useSnackbar();
 
@@ -46,13 +48,16 @@ function NativeNotificationManager() {
           const top = suggestRecipes(recipes, { items, basics: basicsSet, members, today: day, equipment: new Set(equipment) })[0];
           return top && top.urgentUsed > 0 ? top.recipe.title : null;
         };
-        await reschedule(planNotifications(items, notifications, new Date(), 7, hint));
+        const now = new Date();
+        const back = planReturn(items, notifications, now);
+        const plan = planNotifications(items, notifications, now, PLAN_DAYS, hint, others);
+        await reschedule(back ? [...plan, back] : plan);
       } catch {
         // une erreur de programmation ne doit jamais bloquer l'app
       }
     }, 1500);
     return () => clearTimeout(t);
-  }, [items, notifications, loaded, basics, recipes, members, equipment]);
+  }, [items, notifications, loaded, basics, recipes, members, equipment, others]);
 
   useEffect(() => {
     if (!lastResponse) return;

@@ -33,6 +33,8 @@ export interface AppSettings {
   homeNumbersOpen: boolean;
   /** Dernier bilan mensuel vu (« 2026-11 ») : le rappel de l'accueil disparaît une fois ouvert. */
   recapSeen: string | null;
+  /** Rayons dans l'ordre de son magasin (vide : ordre habituel). */
+  aisleOrder: string[];
   /** Astuce des gestes du Frigo fermée. */
   swipeHintSeen: boolean;
   /** Explication des chiffres recalculés, montrée une fois. */
@@ -43,6 +45,7 @@ export interface AppSettings {
 
 const KEY = 'gaspalli.settings';
 const DEFAULTS: AppSettings = {
+  aisleOrder: [],
   numbersNotice: null,
   swipeHintSeen: false,
   notifications: DEFAULT_NOTIFICATION_SETTINGS,

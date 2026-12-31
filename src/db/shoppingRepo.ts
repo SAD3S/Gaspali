@@ -56,7 +56,8 @@ export function addShopping(list: ShoppingInput[]): string[] {
     }
     const row = {
       id: newId(), householdId, createdAt: now, updatedAt: now, deletedAt: null,
-      name: it.name.trim(), quantity: it.quantity ?? null, unit: it.unit ?? null,
+      // « crème fraîche » (nom d'ingrédient) → « Crème fraîche », aussi une fois rangé au frigo.
+      name: it.name.trim().replace(/^\p{Ll}/u, (c) => c.toUpperCase()), quantity: it.quantity ?? null, unit: it.unit ?? null,
       aisle: aisleFor(it.ingredientId, it.category), checked: false,
       ingredientId: it.ingredientId ?? null, recipeId: it.recipeId ?? null, addedBy: userId,
       productId: it.productId ?? null,
@@ -81,10 +82,18 @@ export function removeShopping(id: string): void {
   trackPatch('shopping_items', id, { deletedAt: now, updatedAt: now });
 }
 
-export function clearChecked(): number {
+/** Remet un article retiré (« Annuler »). */
+export function restoreShopping(id: string): void {
+  const patch = { deletedAt: null, updatedAt: new Date() };
+  db.update(shoppingItems).set(patch).where(eq(shoppingItems.id, id)).run();
+  trackPatch('shopping_items', id, patch);
+}
+
+/** Retire les articles cochés ; renvoie leurs identifiants (pour annuler). */
+export function clearChecked(): string[] {
   const done = db.select().from(shoppingItems).where(and(isNull(shoppingItems.deletedAt), eq(shoppingItems.checked, true))).all();
   done.forEach((d) => removeShopping(d.id));
-  return done.length;
+  return done.map((d) => d.id);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { compareAisles } from '@/domain/aisles';
 import { assess, isUnsafe, type DateType, type FreshnessInput } from '@/domain/freshness';
 import type { FreshnessState } from '@/theme/tokens';
 import { normalizeText } from '@/domain/inventory';
@@ -46,7 +47,7 @@ interface ShoppingLike {
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ','));
 
-export function buildSnapshot(items: ItemLike[], shopping: ShoppingLike[]): WidgetSnapshot {
+export function buildSnapshot(items: ItemLike[], shopping: ShoppingLike[], aisleOrder: string[] = []): WidgetSnapshot {
   const soonest = [...items]
     .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
     .slice(0, 60)
@@ -54,9 +55,10 @@ export function buildSnapshot(items: ItemLike[], shopping: ShoppingLike[]): Widg
       name: i.name, expiresAt: i.expiresAt.toISOString(), dateType: i.dateType, estimated: !!i.expiryEstimated,
       category: i.category, location: i.location, openedAt: i.openedAt?.toISOString() ?? null, thawed: !!i.thawedAt,
     }));
+  const byAisle = compareAisles(aisleOrder);
   const open = shopping
     .filter((s) => !s.checked)
-    .sort((a, b) => a.aisle.localeCompare(b.aisle, 'fr') || normalizeText(a.name).localeCompare(normalizeText(b.name)));
+    .sort((a, b) => byAisle(a.aisle, b.aisle) || normalizeText(a.name).localeCompare(normalizeText(b.name)));
   return {
     version: 1,
     items: soonest,

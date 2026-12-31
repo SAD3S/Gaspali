@@ -19,6 +19,7 @@ import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory } from '@/features/inventory/hooks';
 import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
 import { SwipeableItem } from '@/features/inventory/SwipeableItem';
+import { useClaims } from '@/features/inventory/useClaims';
 import { useFinish } from '@/features/inventory/useFinish';
 import { useReservations } from '@/features/recipes/hooks';
 import { updateSettings, useSettings } from '@/features/settings/settings';
@@ -44,6 +45,7 @@ export default function Frigo() {
   const finishItem = useFinish();
   const items = useInventory();
   const reservations = useReservations();
+  const claims = useClaims();
   const { swipeHintSeen } = useSettings();
   const params = useLocalSearchParams<{ lieu?: string; jour?: string }>();
   const [filter, setFilter] = useState<LocationFilter>('tout');
@@ -224,7 +226,7 @@ export default function Frigo() {
               name={item.name}
               category={item.category}
               imageUri={item.row.imageUrl ?? undefined}
-              subtitle={itemSubtitle(item, reservations.get(item.id))}
+              subtitle={[claims.label(item.id), itemSubtitle(item, reservations.get(item.id))].filter(Boolean).join(' · ')}
               state={freshness.state}
               badgeLabel={freshness.label}
               selected={selecting ? selection.has(item.id) : undefined}

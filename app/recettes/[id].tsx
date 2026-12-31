@@ -226,7 +226,7 @@ export default function RecetteFiche() {
         </View>
       </ScrollView>
 
-      <CookedSheet cooked={cooked} onClose={() => setCooked(null)} />
+      <CookedSheet cooked={cooked} onClose={() => setCooked(null)} onDone={() => (router.canGoBack() ? router.back() : router.replace('/recettes'))} />
 
       <SlotPicker
         visible={scheduling}

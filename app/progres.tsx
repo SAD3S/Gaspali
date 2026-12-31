@@ -9,6 +9,7 @@ import { getCategory } from '@/domain/categories';
 import { formatCount, GRACE_DAYS, rateMissingReason, RESCUE_DAYS, WASTE_CAUSES } from '@/domain/progress';
 import { formatEuros } from '@/domain/stats';
 import { BadgeMedal, TIER_COLORS, TIER_LABELS } from '@/features/achievements/BadgeMedal';
+import { useAuthorName, useMembers } from '@/features/account/hooks';
 import { useProgress } from '@/features/achievements/hooks';
 import { Progress } from '@/features/achievements/Progress';
 import { MonthChart } from '@/features/progress/MonthChart';
@@ -29,6 +30,8 @@ export default function Progres() {
   const { colors } = useTheme();
   const { regularity, challenge, badges, unlocked, months, overdue, ready } = useProgress();
   const { recapSeen, numbersNotice, seenBadges, loaded } = useSettings();
+  const members = useMembers();
+  const nameOf = useAuthorName();
   const [selected, setSelected] = useState(5);
   const [how, setHow] = useState(false);
   const [open, setOpen] = useState<Badge | null>(null);
@@ -36,6 +39,9 @@ export default function Progres() {
   const m = months[selected]!;
   const missing = rateMissingReason(m);
   const isCurrent = selected === 5;
+  // À plusieurs : ce que chacun a apporté, sans classement.
+  const shares = members.filter((p) => challenge.by[p.userId]).map((p) => `${nameOf(p.userId) === 'toi' ? 'toi' : p.displayName} ${formatCount(challenge.by[p.userId]!)}`);
+  const together = members.length > 1 && shares.length ? shares.join(' · ') : null;
   const topCause = m.causes[0] ? WASTE_CAUSES.find((c) => c.id === m.causes[0]!.cause) : undefined;
   const causeMax = Math.max(1, ...m.causes.map((c) => c.count));
 
@@ -147,10 +153,11 @@ export default function Progres() {
           </View>
         </View>
         <View style={[styles.divider, { backgroundColor: colors.border }]} />
-        <Text variant="overline" tone="secondary">Défi de la semaine</Text>
+        <Text variant="overline" tone="secondary">{members.length > 1 ? 'Défi du foyer cette semaine' : 'Défi de la semaine'}</Text>
         <Text variant="bodyStrong">{challenge.title}</Text>
         <Text variant="body" tone="secondary">{challenge.description}</Text>
         <Progress value={challenge.current / challenge.target} />
+        {together && <Text variant="label" tone="secondary">Ensemble : {together}</Text>}
         <View style={styles.row}>
           <Text variant="label" tone={challenge.done ? 'primary' : 'default'} style={[styles.bold, styles.flex]}>{challenge.done ? 'Défi réussi !' : challenge.progressLabel}</Text>
           {!challenge.done && <Text variant="label" tone="secondary">encore {challenge.daysLeft} jour{challenge.daysLeft > 1 ? 's' : ''}</Text>}

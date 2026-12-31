@@ -4,7 +4,7 @@ import type { Act } from '@/domain/progress';
 
 const now = new Date(2026, 10, 25, 12); // mercredi
 const monday = startOfWeek(now);
-const act = (at: Date, kind: Act['kind'] = 'mange', extra: Partial<Act> = {}): Act => ({ kind, at, day: at, amount: 1, value: 2, estimated: false, rescued: false, cause: null, category: 'laitier', ...extra });
+const act = (at: Date, kind: Act['kind'] = 'mange', extra: Partial<Act> = {}): Act => ({ kind, at, day: at, amount: 1, value: 2, estimated: false, rescued: false, cause: null, by: null, category: 'laitier', ...extra });
 const week = (ago: number, days = 3, kind: Act['kind'] = 'mange') => Array.from({ length: days }, (_, i) => act(addDays(monday, -7 * ago + i), kind));
 const input = (extra: Partial<AchievementInput> = {}): AchievementInput => ({ acts: [], added: 0, overdue: [], meals: [], personalRecipes: 0, now, ...extra });
 const badge = (i: AchievementInput, id: string) => computeBadges(i).find((b) => b.id === id)!;

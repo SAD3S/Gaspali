@@ -1,6 +1,6 @@
 import { addDays } from '@/domain/dates';
 import type { Item } from '@/domain/inventory';
-import { DEFAULT_NOTIFICATION_SETTINGS, formatTime, joinNames, parseProductAction, planNotifications } from '@/domain/notifications';
+import { DEFAULT_NOTIFICATION_SETTINGS, formatTime, joinNames, parseProductAction, planNotifications, planReturn } from '@/domain/notifications';
 import { formatEuros } from '@/domain/stats';
 
 const morning = new Date(2026, 10, 13, 9, 0); // vendredi 13 novembre, 9 h
@@ -48,7 +48,7 @@ describe('planNotifications', () => {
   });
 
   it('prévoit les jours suivants d’après les dates', () => {
-    const plan = planNotifications(items, DEFAULT_NOTIFICATION_SETTINGS, morning);
+    const plan = planNotifications(items, DEFAULT_NOTIFICATION_SETTINGS, morning, 7);
     // 14 : crème (J), poulet dépassé ; 15 : épinards (demain) ; 16 : épinards (J) ; 17 et 19 : rappels des dépassés
     expect(plan.map((p) => p.id)).toEqual(['digest-2026-11-13', 'digest-2026-11-14', 'digest-2026-11-15', 'digest-2026-11-16', 'digest-2026-11-17', 'digest-2026-11-19']);
     expect(plan[1]!.body).toContain('Date passée : Blanc de poulet');
@@ -122,5 +122,23 @@ describe('boutons des notifications', () => {
     // Repousser une date limite n'est plus possible depuis une notification.
     expect(parseProductAction('plus2')).toBeNull();
     expect(parseProductAction('expo.modules.notifications.actions.DEFAULT')).toBeNull();
+  });
+});
+
+describe('foyer et reprise', () => {
+  const now = new Date(2026, 10, 13, 9);
+  const base = { quantity: 1, unit: 'pièce', location: 'frigo', dateType: 'DLC', expiryEstimated: false, addedAt: now, openedAt: null, status: 'en_stock' } as const;
+  const lait = { ...base, id: 'lait', name: 'Crème', category: 'laitier', expiresAt: new Date(2026, 10, 14) } as unknown as Item;
+
+  it('ne rappelle pas un produit dont l’autre s’occupe, sauf le dernier jour', () => {
+    const plan = planNotifications([lait], DEFAULT_NOTIFICATION_SETTINGS, now, 2, undefined, new Set(['lait']));
+    expect(plan.map((p) => p.id)).toEqual(['digest-2026-11-14']);
+  });
+
+  it('propose de faire le point après dix jours sans ouverture, après le dernier rappel prévu', () => {
+    const back = planReturn([lait], DEFAULT_NOTIFICATION_SETTINGS, now)!;
+    expect(back).toMatchObject({ id: 'digest-2026-11-23', url: '/tri' });
+    expect(planNotifications([lait], DEFAULT_NOTIFICATION_SETTINGS, now).every((p) => p.date < back.date)).toBe(true);
+    expect(planReturn([], DEFAULT_NOTIFICATION_SETTINGS, now)).toBeNull();
   });
 });
