@@ -4,8 +4,11 @@ type P = [number, number];
 /** Branche : courbe de Bézier, épaisseur à la base, puis nombre de feuilles qu'elle peut porter. */
 type Branch = { b: [P, P, P, P]; w: number; leaves: number };
 
+/** Masse de feuillage derrière les branches : centre, rayon. */
+type Clump = [number, number, number];
+
 /** Charpente de chaque étape (viewBox 120×120, sol à y = 106), le tronc d'abord. */
-const FRAMES: { branches: Branch[]; leaf: number; apple: number; view: string }[] = [
+const FRAMES: { branches: Branch[]; leaf: number; apple: number; view: string; crown?: Clump[] }[] = [
   { branches: [], leaf: 0, apple: 0, view: '30 60 60 60' },
   { branches: [{ b: [[60, 106], [61, 96], [57, 86], [60, 74]], w: 2.6, leaves: 4 }], leaf: 18, apple: 0, view: '24 48 72 72' },
   {
@@ -25,18 +28,35 @@ const FRAMES: { branches: Branch[]; leaf: number; apple: number; view: string }[
       { b: [[59, 57], [66, 52], [74, 48], [79, 34]], w: 3, leaves: 4 },
     ],
     leaf: 14.5, apple: 4.8, view: '10 12 100 100',
+    crown: [[60, 48, 21], [40, 58, 16], [79, 56, 17]],
   },
   {
     branches: [
-      { b: [[60, 106], [64, 86], [54, 60], [61, 22]], w: 8.4, leaves: 7 },
-      { b: [[60, 86], [48, 82], [32, 82], [18, 66]], w: 4.4, leaves: 7 },
-      { b: [[60, 80], [72, 74], [88, 76], [102, 62]], w: 4.4, leaves: 7 },
-      { b: [[58, 68], [48, 62], [34, 60], [25, 43]], w: 3.8, leaves: 6 },
-      { b: [[59, 62], [70, 56], [84, 56], [94, 40]], w: 3.8, leaves: 6 },
-      { b: [[58, 50], [52, 42], [46, 38], [42, 24]], w: 3, leaves: 5 },
-      { b: [[59, 45], [66, 40], [74, 36], [79, 22]], w: 3, leaves: 5 },
+      { b: [[60, 106], [60, 86], [56, 62], [61, 26]], w: 14, leaves: 7 },
+      { b: [[59, 82], [48, 78], [34, 78], [20, 64]], w: 6.6, leaves: 7 },
+      { b: [[60, 77], [72, 72], [88, 74], [101, 60]], w: 6.6, leaves: 7 },
+      { b: [[58, 68], [48, 62], [34, 58], [25, 42]], w: 5.4, leaves: 6 },
+      { b: [[59, 62], [70, 56], [84, 54], [94, 38]], w: 5.4, leaves: 6 },
+      { b: [[58, 52], [52, 42], [46, 38], [42, 24]], w: 4, leaves: 5 },
+      { b: [[59, 48], [66, 40], [74, 36], [79, 22]], w: 4, leaves: 5 },
     ],
-    leaf: 13.5, apple: 5, view: '4 4 112 112',
+    leaf: 12, apple: 4.3, view: '0 -2 120 120',
+    crown: [[60, 34, 25], [34, 46, 21], [87, 44, 21], [26, 64, 16], [94, 62, 16], [60, 58, 22]],
+  },
+  {
+    branches: [
+      { b: [[60, 107], [60, 88], [56, 64], [61, 20]], w: 21, leaves: 7 },
+      { b: [[58, 84], [46, 80], [28, 82], [11, 68]], w: 9, leaves: 7 },
+      { b: [[61, 80], [74, 76], [92, 80], [109, 66]], w: 9, leaves: 7 },
+      { b: [[57, 74], [46, 66], [28, 64], [13, 48]], w: 7.4, leaves: 7 },
+      { b: [[60, 69], [74, 62], [92, 62], [107, 46]], w: 7.4, leaves: 7 },
+      { b: [[57, 62], [48, 52], [34, 46], [25, 29]], w: 6, leaves: 7 },
+      { b: [[60, 57], [70, 48], [85, 44], [94, 27]], w: 6, leaves: 7 },
+      { b: [[58, 48], [53, 36], [47, 30], [43, 15]], w: 4.6, leaves: 6 },
+      { b: [[60, 44], [66, 34], [73, 28], [77, 14]], w: 4.6, leaves: 6 },
+    ],
+    leaf: 10.6, apple: 3.8, view: '-8 -11 136 136',
+    crown: [[60, 25, 26], [33, 34, 22], [88, 32, 22], [19, 54, 19], [101, 52, 19], [18, 71, 13], [102, 69, 13], [42, 60, 21], [78, 58, 21]],
   },
 ];
 
@@ -58,13 +78,32 @@ function wood({ b, w }: Branch, from: number, to: number): string {
       const t = i / 12;
       const [x, y] = bez(b, t);
       const a = direction(b, t);
-      const r = (w / 2) * (1 - 0.8 * t) * (i === 0 ? 1.25 : 1) * k;
+      const r = (w / 2) * (1 - 0.8 * t) * (1 + (w > 10 ? 0.75 : 0.25) * Math.exp(-t * 16)) * k;
       return pt(x - Math.sin(a) * r, y + Math.cos(a) * r);
     });
   return `M${side(from).join('L')}L${side(to).reverse().join('L')}Z`;
 }
 
+/** Quelques fentes dans l'écorce d'un vieux tronc. */
+function bark({ b, w }: Branch, c: string): Shape[] {
+  return [[0.06, -0.55], [0.14, -0.25], [0.24, -0.6]].map(([at, side]) => {
+    const [x, y] = bez(b, at!);
+    return { d: `M${pt(x + side! * w * 0.42, y)}q${pt(w * 0.05, -2.4)} ${pt(0, -5)}`, c, w: w * 0.055 };
+  });
+}
+
+/** Touffe de feuillage : un pourtour de pointes de feuilles, pas un nuage. */
+function clump([x, y, r]: Clump, k = 1, dx = 0, dy = 0): string {
+  const n = Math.round(r * 0.75) + 4;
+  const at = (i: number, q: number) => pt(x + dx + Math.cos((i / n) * 2 * Math.PI) * r * k * q, y + dy + Math.sin((i / n) * 2 * Math.PI) * r * k * q * 0.94);
+  let d = `M${at(0, 0.88)}`;
+  for (let i = 0; i < n; i++) d += `Q${at(i + 0.12, 1.06)} ${at(i + 0.62, 1.1 + 0.05 * (i % 3))}Q${at(i + 0.86, 0.98)} ${at(i + 1, 0.88)}`;
+  return `${d}Z`;
+}
+
 export interface TreeTones {
+  /** Feuillage du fond [ombre, lumière]. */
+  crown: [string, string];
   /** Trois verts [clair, ombre] : aucun feuillage n'est d'une seule couleur. */
   leaves: [string, string][];
   wood: string;
@@ -76,8 +115,8 @@ export interface TreeTones {
 }
 
 export const TREE_TONES: Record<'light' | 'dark', TreeTones> = {
-  light: { leaves: [['#3FA36B', '#2B8653'], ['#6DBE84', '#4DA56B'], ['#1F7F50', '#15663E']], wood: '#8A6246', woodDark: '#6E4B34', ground: '#A9D9B8', apple: '#DE4F42', appleDark: '#B93A33', appleLight: '#F28B78' },
-  dark: { leaves: [['#4DB67C', '#36955F'], ['#86D7A0', '#5FBA80'], ['#2F9060', '#237349']], wood: '#A67B5B', woodDark: '#835D43', ground: '#285C42', apple: '#EE6656', appleDark: '#C84A40', appleLight: '#FFA593' },
+  light: { crown: ['#22794D', '#2E8F5D'], leaves: [['#46AC74', '#2F8A57'], ['#83CD95', '#58AE74'], ['#54B57D', '#37925D']], wood: '#8A6246', woodDark: '#6E4B34', ground: '#A9D9B8', apple: '#DE4F42', appleDark: '#B93A33', appleLight: '#F28B78' },
+  dark: { crown: ['#1F6644', '#28784F'], leaves: [['#4DB67C', '#36955F'], ['#86D7A0', '#5FBA80'], ['#62C78F', '#43A06C']], wood: '#A67B5B', woodDark: '#835D43', ground: '#285C42', apple: '#EE6656', appleDark: '#C84A40', appleLight: '#FFA593' },
 };
 
 function apple(x: number, y: number, r: number, t: TreeTones): Shape[] {
@@ -96,7 +135,7 @@ function apple(x: number, y: number, r: number, t: TreeTones): Shape[] {
  */
 export function treeShapes(stage: number, leaves: number, apples: number, t: TreeTones, simple = false): Shape[] {
   const frame = FRAMES[stage]!;
-  const ground: Shape = { d: stage < 2 ? 'M36 107C44 102.5 74 102 84 107C74 110 46 110 36 107Z' : 'M22 107.5C38 102 80 101.5 98 107.5C80 111 40 111 22 107.5Z', c: t.ground };
+  const ground: Shape = { d: stage < 2 ? 'M36 107C44 102.5 74 102 84 107C74 110 46 110 36 107Z' : stage > 3 ? 'M10 108.5C30 101.5 88 101 110 108.5C88 113 32 113 10 108.5Z' : 'M22 107.5C38 102 80 101.5 98 107.5C80 111 40 111 22 107.5Z', c: t.ground };
   if (stage === 0) {
     return [
       ground,
@@ -128,9 +167,12 @@ export function treeShapes(stage: number, leaves: number, apples: number, t: Tre
   });
   return [
     ground,
-    ...frame.branches.slice(1).flatMap((b) => [{ d: wood(b, -1, 1), c: t.wood }]),
-    { d: wood(frame.branches[0]!, -1, 1), c: t.wood },
-    { d: wood(frame.branches[0]!, 0.1, 1), c: t.woodDark },
+    ...(frame.crown ?? []).map((c) => ({ d: clump(c), c: t.crown[0] })),
+    ...(frame.crown ?? []).map((c) => ({ d: clump(c, 0.74, -c[2] * 0.16, -c[2] * 0.18), c: t.crown[1] })),
+    ...sides.map((b) => ({ d: wood(b, -1, 1), c: t.wood })),
+    { d: wood(trunk!, -1, 1), c: t.wood },
+    { d: wood(trunk!, 0.1, 1), c: t.woodDark },
+    ...(stage < 4 || simple ? [] : bark(trunk!, t.woodDark)),
     ...slots.filter((s) => shown.includes(s)).flatMap((s) => leaf(s.x, s.y, s.angle, s.size * grow, s.tone[0], s.tone[1], simple ? 0.36 : 0.27).slice(0, simple ? 1 : 2)),
     ...hooks.slice(0, apples).flatMap(([x, y], i) => apple(x, y + frame.apple * (1.5 + 0.35 * (i % 3)), frame.apple, t)),
   ];

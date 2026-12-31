@@ -90,7 +90,7 @@ const config: ExpoConfig = {
     ],
     'expo-apple-authentication',
     'expo-web-browser',
-    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#1F7A4D' }],
+    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#12784A' }],
     [
       'expo-image-picker',
       {
@@ -121,7 +121,7 @@ const config: ExpoConfig = {
       {
         image: './assets/splash-icon.png',
         imageWidth: 160,
-        backgroundColor: '#F3F6F1',
+        backgroundColor: '#EAF0E6',
         dark: { image: './assets/splash-icon.png', backgroundColor: '#121212' },
       },
     ],

@@ -20,7 +20,7 @@ describe('dessins', () => {
       expect([grown, shapes.filter((s) => s.c === t.apple).length]).toEqual([grown, tree.apples]);
     }
     const full = treeOf(100, 100);
-    expect(treeShapes(full.stage, full.leaves, full.apples, t).filter((s) => s.c === t.apple)).toHaveLength(MAX_APPLES);
+    expect(treeShapes(full.stage, full.leaves, full.apples, t).filter((s) => s.c === t.apple)).toHaveLength(MAX_APPLES[5]);
   });
 
   it('le nom précise le dessin, sans jamais changer de rayon', () => {

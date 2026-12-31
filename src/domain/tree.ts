@@ -8,14 +8,16 @@ export const TREE_STAGES = [
   { at: 1, name: 'une pousse' },
   { at: 5, name: 'un arbuste' },
   { at: 12, name: 'un jeune pommier' },
-  { at: 25, name: 'un grand pommier' },
+  { at: 22, name: 'un grand pommier' },
+  { at: 36, name: 'un pommier majestueux' },
 ] as const;
 
 /** Au-delà, l'arbre est plein : il ne porte pas plus de feuilles. */
-export const MAX_LEAVES = 43;
-export const MAX_APPLES = 12;
+export const MAX_LEAVES = 60;
+/** Pommes que l'arbre peut porter à chaque étape. */
+export const MAX_APPLES = [0, 0, 11, 15, 21, 27] as const;
 
-export type TreeStage = 0 | 1 | 2 | 3 | 4;
+export type TreeStage = 0 | 1 | 2 | 3 | 4 | 5;
 
 export interface Tree {
   stage: TreeStage;
@@ -42,7 +44,7 @@ export function treeOf(grown: number, rescued: number): Tree {
     name: here.name,
     leaves: Math.min(MAX_LEAVES, Math.floor(grown)),
     // Une graine ou une pousse ne porte pas de fruits : ils apparaissent avec l'arbuste.
-    apples: stage < 2 ? 0 : Math.min(MAX_APPLES, Math.floor(rescued)),
+    apples: Math.min(MAX_APPLES[stage as TreeStage], Math.floor(rescued)),
     progress: next ? Math.max(0, (grown - here.at) / (next.at - here.at)) : 1,
     next: next ? { name: next.name, missing: Math.ceil(next.at - grown) } : null,
   };
