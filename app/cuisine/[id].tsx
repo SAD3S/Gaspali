@@ -7,9 +7,10 @@ import { Pressable, ScrollView, StyleSheet, Text as RNText, View } from 'react-n
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Text, useSnackbar } from '@/components/ui';
 import { findTimers, formatCountdown, type TimerSpan } from '@/domain/cookTimers';
-import { ingredientLabel } from '@/domain/recipeEngine';
+import { cookProposals, evaluateRecipe, ingredientLabel } from '@/domain/recipeEngine';
 import { formatRecipeQuantity } from '@/features/recipes/IngredientChecks';
-import { useRecipe } from '@/features/recipes/hooks';
+import { CookedSheet, type Cooked } from '@/features/recipes/CookedSheet';
+import { useEngineContext, useRecipe } from '@/features/recipes/hooks';
 import { startSystemTimer } from '@/services/androidBridge';
 import { cancelTimerNotification, scheduleTimerNotification } from '@/services/notifications';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -32,8 +33,10 @@ export default function ModeCuisine() {
   useKeepAwake();
   const { colors } = useTheme();
   const snackbar = useSnackbar();
-  const { id, portions } = useLocalSearchParams<{ id: string; portions?: string }>();
+  const { id, portions, plan } = useLocalSearchParams<{ id: string; portions?: string; plan?: string }>();
   const recipe = useRecipe(id);
+  const ctx = useEngineContext();
+  const [cooked, setCooked] = useState<Cooked | null>(null);
   const [step, setStep] = useState(0);
   const [timers, setTimers] = useState<RunningTimer[]>([]);
   const [now, setNow] = useState(Date.now());
@@ -98,6 +101,12 @@ export default function ModeCuisine() {
   if (cursor < text.length) parts.push(text.slice(cursor));
 
   const last = step >= steps.length - 1;
+
+  /** Dernière étape : le frigo se met à jour ici, sans repasser par la fiche. */
+  const finish = () => {
+    const s = evaluateRecipe(recipe, { ...ctx, keepAllergenic: true, servings });
+    setCooked({ title: recipe.title, proposals: s ? cookProposals(s, servings, ctx.basics) : [], ...(plan ? { mealId: plan } : {}) });
+  };
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={[styles.flex, { backgroundColor: colors.background }]}>
@@ -178,12 +187,14 @@ export default function ModeCuisine() {
           style={styles.flex}
         />
         <Button
-          label={last ? 'Terminé' : 'Suivante'}
+          label={last ? 'C’est prêt' : 'Suivante'}
           icon={last ? undefined : <ChevronRight size={20} color={colors.onPrimary} />}
-          onPress={() => (last ? router.back() : setStep((s) => s + 1))}
+          onPress={() => (last ? finish() : setStep((s) => s + 1))}
           style={styles.flex}
         />
       </View>
+
+      <CookedSheet cooked={cooked} onClose={() => setCooked(null)} onDone={() => router.back()} />
 
       <BottomSheet visible={showIngredients} onClose={() => setShowIngredients(false)}>
         <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 10 }}>

@@ -1,42 +1,18 @@
-import { CakeSlice, ChefHat, Cookie, Croissant, Heart, Salad, Soup, UtensilsCrossed, type LucideIcon } from 'lucide-react-native';
+import { Heart } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui';
-import type { RecipeKind } from '@/data/recipes';
-import { suggestionSummary, type Recipe, type Suggestion } from '@/domain/recipeEngine';
+import type { ShoppingRow } from '@/db/schema';
+import { missingIngredients, savedNames, type Recipe, type Suggestion } from '@/domain/recipeEngine';
 import { useTheme } from '@/theme/ThemeProvider';
-import { radius } from '@/theme/tokens';
+import { DishArt } from './DishArt';
+import { MissingLineView, missingText } from './MissingLine';
+import { fonts, radius } from '@/theme/tokens';
 
-export const KIND_LABELS: Record<RecipeKind, string> = {
-  plat: 'Plat',
-  entree: 'Entrée',
-  soupe: 'Soupe',
-  salade: 'Salade',
-  dessert: 'Dessert',
-  'petit-dejeuner': 'Petit-déj',
-  gouter: 'Goûter',
-};
-
-const KIND_ICONS: Record<RecipeKind, LucideIcon> = {
-  plat: UtensilsCrossed,
-  entree: ChefHat,
-  soupe: Soup,
-  salade: Salad,
-  dessert: CakeSlice,
-  'petit-dejeuner': Croissant,
-  gouter: Cookie,
-};
-
-/** Photo de la recette, ou pictogramme du type de plat sur fond doux. */
-export function RecipeVisual({ recipe, size = 64, rounded = 18 }: { recipe: Recipe; size?: number | '100%'; rounded?: number }) {
-  const { colors } = useTheme();
-  const Icon = KIND_ICONS[recipe.kind] ?? UtensilsCrossed;
-  const box = { width: size, height: size === '100%' ? 180 : size, borderRadius: rounded } as const;
-  if (recipe.photoUri) return <Image source={{ uri: recipe.photoUri }} style={box} accessibilityIgnoresInvertColors />;
-  return (
-    <View style={[box, styles.visual, { backgroundColor: colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
-      <Icon size={size === '100%' ? 56 : 28} color={colors.primaryText} strokeWidth={1.6} />
-    </View>
-  );
+/** Photo de la recette, sinon l'assiette dessinée avec ses ingrédients. */
+export function RecipeVisual({ recipe, size = 64, rounded = 18, height }: { recipe: Recipe; size?: number | '100%'; rounded?: number; height?: number }) {
+  const h = height ?? (size === '100%' ? 180 : size);
+  if (recipe.photoUri) return <Image source={{ uri: recipe.photoUri }} style={{ width: size, height: h, borderRadius: rounded }} accessibilityIgnoresInvertColors />;
+  return <DishArt recipe={recipe} width={size} height={h} rounded={rounded} />;
 }
 
 interface Props {
@@ -44,39 +20,47 @@ interface Props {
   recipe: Recipe;
   favorite: boolean;
   onPress: () => void;
+  /** Liste de courses : affiche « Il manque : … [+] » (absent : la carte reste courte). */
+  shopping?: ShoppingRow[];
+  /** Grande carte, avec le visuel en tête. */
+  big?: boolean;
 }
 
-export function RecipeCard({ suggestion, recipe, favorite, onPress }: Props) {
-  const { colors, freshness } = useTheme();
-  const urgent = suggestion?.urgentUsed ?? 0;
-  const summary = suggestion ? suggestionSummary(suggestion) : null;
+export function RecipeCard({ suggestion, recipe, favorite, onPress, shopping, big = false }: Props) {
+  const { colors } = useTheme();
+  const saved = suggestion ? savedNames(suggestion).slice(0, 3) : [];
+  const saves = saved.length ? `Sauve ${saved.join(', ').toLowerCase()}` : null;
+  const missing = suggestion && shopping && !big ? missingIngredients(suggestion, recipe.servings) : [];
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${recipe.title}, ${recipe.minutes} minutes${summary ? `, ${summary}` : ''}${favorite ? ', favori' : ''}`}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
-    >
-      <RecipeVisual recipe={recipe} />
-      <View style={styles.texts}>
-        <Text variant="bodyStrong" numberOfLines={2}>{recipe.title}</Text>
-        <Text variant="label" tone="secondary">
-          {recipe.minutes} min · {recipe.servings} pers.{recipe.source !== 'base' ? ' · Ma recette' : ''}
-        </Text>
-        {summary && (
-          <Text variant="label" color={urgent ? freshness.urgent.fg : colors.textSecondary} numberOfLines={1} style={urgent ? styles.bold : undefined}>
-            {summary}
+    <View style={[styles.card, !big && styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${recipe.title}, ${recipe.minutes} minutes${saves ? `, ${saves}` : ''}${favorite ? ', favori' : ''}`}
+        onPress={onPress}
+        style={({ pressed }) => [big ? styles.big : [styles.row, styles.flex], { opacity: pressed ? 0.85 : 1 }]}
+      >
+        <RecipeVisual recipe={recipe} size={big ? '100%' : 72} height={big ? 150 : undefined} rounded={big ? 18 : 16} />
+        <View style={big ? styles.bigTexts : styles.texts}>
+          <Text variant={big ? 'title2' : 'bodyStrong'} numberOfLines={2}>{recipe.title}</Text>
+          <Text variant="label" tone="secondary">
+            {recipe.minutes} min · {recipe.servings} pers.{recipe.source !== 'base' ? ' · Ma recette' : ''}
           </Text>
-        )}
-      </View>
-      {favorite && <Heart size={18} color={colors.urgent} fill={colors.urgent} />}
-    </Pressable>
+          {saves && <Text variant="label" tone="primary" numberOfLines={big ? 2 : 1} style={styles.bold}>{saves}</Text>}
+          {missing.length > 0 && <Text variant="label" tone="secondary" numberOfLines={2}>Il manque : {missingText(missing)}</Text>}
+        </View>
+        {favorite && !big && <Heart size={18} color={colors.primary} fill={colors.primary} />}
+      </Pressable>
+      {suggestion && shopping && (big || suggestion.missing > 0) && <MissingLineView suggestion={suggestion} shopping={shopping} compact={!big} />}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: radius.tile, padding: 10 },
+  card: { gap: 8, borderWidth: 1, borderRadius: radius.card, padding: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  flex: { flex: 1 },
+  big: { gap: 12 },
   texts: { flex: 1, gap: 2 },
-  visual: { alignItems: 'center', justifyContent: 'center' },
-  bold: { fontFamily: 'DMSans_700Bold' },
+  bigTexts: { gap: 2, paddingHorizontal: 4 },
+  bold: { fontFamily: fonts.bodyBold },
 });

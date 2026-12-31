@@ -401,7 +401,7 @@ export function cookProposals(s: Suggestion, servings: number, basics: Set<strin
 }
 
 /** Ingrédients obligatoires manquants (pour la liste de courses), quantités à l'échelle. */
-export function missingIngredients(s: Suggestion, servings: number): { label: string; ingredientId: string | null; quantity: number | null; unit: string | null }[] {
+export function missingIngredients(s: Suggestion, servings: number): { label: string; ingredientId: string | null; quantity: number | null; unit: string | null; partial?: true }[] {
   const ratio = servings / s.recipe.servings;
   return s.checks
     .filter((c) => (c.status === 'manquant' || c.lacking) && !c.ri.optional)
@@ -410,5 +410,7 @@ export function missingIngredients(s: Suggestion, servings: number): { label: st
       ingredientId: ingredientOf(c.ri)?.id ?? null,
       quantity: c.lacking ?? (c.ri.quantity != null ? c.ri.quantity * ratio : null),
       unit: c.ri.unit,
+      // On en a déjà, mais pas assez.
+      ...(c.lacking && c.status !== 'manquant' ? { partial: true as const } : {}),
     }));
 }

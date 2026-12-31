@@ -6,8 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, Field, Stepper, Text, useSnackbar } from '@/components/ui';
 import { ALLERGEN_LABELS } from '@/data/allergens';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { consumePart } from '@/db/inventoryRepo';
-import { addMeal, updateMeal } from '@/db/mealPlanRepo';
+import { addMeal } from '@/db/mealPlanRepo';
 import { createFolder, setFavorite, setInFolder } from '@/db/recipesRepo';
 import { EQUIPMENT_LABELS, recipeEquipment } from '@/domain/equipment';
 import { addShopping, shoppingQuery } from '@/db/shoppingRepo';
@@ -19,17 +18,17 @@ import {
   missingIngredients,
   recipeAllergens,
   recipeTags,
-  type CookProposal,
 } from '@/domain/recipeEngine';
-import { formatNumber, formatQuantity, stepFor } from '@/domain/quantity';
+import { isFormula } from '@/domain/rescueFormulas';
 import { roundForShopping } from '@/domain/units';
 import { useInventory } from '@/features/inventory/hooks';
 import { IngredientChecks } from '@/features/recipes/IngredientChecks';
-import { KIND_LABELS, RecipeVisual } from '@/features/recipes/RecipeCard';
+import { KIND_LABELS } from '@/features/recipes/kinds';
+import { RecipeVisual } from '@/features/recipes/RecipeCard';
 import { useMembers } from '@/features/account/hooks';
 import { SlotPicker } from '@/features/planning/pickers';
 import { useHouseholdPrefs, usePlan, useRecipe, useRecipeOrganization } from '@/features/recipes/hooks';
-import { LeftoversSheet } from '@/features/recipes/LeftoversSheet';
+import { CookedSheet, type Cooked } from '@/features/recipes/CookedSheet';
 import { useSettings } from '@/features/settings/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
@@ -50,8 +49,7 @@ export default function RecetteFiche() {
   const meal = planId ? plan.find((e) => e.id === planId) : undefined;
   const [servings, setServings] = useState<number | null>(portions ? Number(portions) || null : null);
   const [scheduling, setScheduling] = useState(false);
-  const [cooking, setCooking] = useState<CookProposal[] | null>(null);
-  const [leftovers, setLeftovers] = useState(false);
+  const [cooked, setCooked] = useState<Cooked | null>(null);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const [folderName, setFolderName] = useState('');
 
@@ -70,6 +68,8 @@ export default function RecetteFiche() {
     );
   }
 
+  // Une formule change avec le frigo : ni favori, ni dossier, ni planning.
+  const formula = isFormula(recipe.id);
   const n = servings ?? recipe.servings;
   const ratio = n / recipe.servings;
   const favorite = org.favorites.has(recipe.id);
@@ -92,18 +92,18 @@ export default function RecetteFiche() {
             <Pencil size={20} color={colors.text} />
           </Pressable>
         )}
-        <Pressable accessibilityRole="button" accessibilityLabel="Ranger dans un dossier" onPress={() => setFoldersOpen(true)} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        {!formula && <Pressable accessibilityRole="button" accessibilityLabel="Ranger dans un dossier" onPress={() => setFoldersOpen(true)} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <FolderPlus size={20} color={colors.text} />
-        </Pressable>
-        <Pressable
+        </Pressable>}
+        {!formula && <Pressable
           accessibilityRole="switch"
           accessibilityState={{ checked: favorite }}
           accessibilityLabel="Favori"
           onPress={() => setFavorite(recipe.id, !favorite)}
           style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}
         >
-          <Heart size={20} color={favorite ? colors.urgent : colors.text} fill={favorite ? colors.urgent : 'transparent'} />
-        </Pressable>
+          <Heart size={20} color={favorite ? colors.primary : colors.text} fill={favorite ? colors.primary : 'transparent'} />
+        </Pressable>}
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -184,7 +184,7 @@ export default function RecetteFiche() {
               variant="soft"
               icon={<ChefHat size={18} color={colors.primaryText} />}
               accessibilityHint="Étapes en grand, écran allumé, minuteurs"
-              onPress={() => router.push({ pathname: '/cuisine/[id]', params: { id: recipe.id, portions: String(n) } })}
+              onPress={() => router.push({ pathname: '/cuisine/[id]', params: { id: recipe.id, portions: String(n), ...(meal && !meal.done ? { plan: meal.id } : {}) } })}
             />
           )}
         </View>
@@ -202,17 +202,7 @@ export default function RecetteFiche() {
             size="lg"
             label="J’ai cuisiné ça"
             icon={<Check size={20} color={colors.onPrimary} />}
-            onPress={() => {
-              const p = cookProposals(evaluation, n, basicsSet);
-              if (p.length) setCooking(p);
-              else {
-                if (meal && !meal.done) {
-                  updateMeal(meal.id, { done: true });
-                  snackbar.show('Repas marqué comme cuisiné', () => updateMeal(meal.id, { done: false }));
-                }
-                setLeftovers(true);
-              }
-            }}
+            onPress={() => setCooked({ title: recipe.title, proposals: cookProposals(evaluation, n, basicsSet), ...(meal && !meal.done ? { mealId: meal.id } : {}) })}
           />
           {missing.length > 0 && (
             <Button
@@ -225,7 +215,7 @@ export default function RecetteFiche() {
               }}
             />
           )}
-          {!meal && (
+          {!meal && !formula && (
             <Button
               label="Ajouter au planning"
               variant="outline"
@@ -236,24 +226,7 @@ export default function RecetteFiche() {
         </View>
       </ScrollView>
 
-      <CookSheet
-        key={cooking?.map((p) => p.item.id).join(',') ?? 'ferme'}
-        proposals={cooking}
-        onClose={() => setCooking(null)}
-        onConfirm={(final) => {
-          const undos = final.filter((p) => p.remaining < p.item.quantity).map((p) => consumePart(p.item.id, p.remaining));
-          if (meal && !meal.done) {
-            updateMeal(meal.id, { done: true });
-            undos.push(() => updateMeal(meal.id, { done: false }));
-          }
-          setCooking(null);
-          const used = final.filter((p) => p.remaining < p.item.quantity).length;
-          snackbar.show(`Frigo mis à jour · ${used} produit${used > 1 ? 's' : ''}`, () => undos.reverse().forEach((u) => u()));
-          setLeftovers(true);
-        }}
-      />
-
-      <LeftoversSheet key={leftovers ? 'ouvert' : 'ferme'} title={recipe.title} visible={leftovers} onClose={() => setLeftovers(false)} />
+      <CookedSheet cooked={cooked} onClose={() => setCooked(null)} />
 
       <SlotPicker
         visible={scheduling}
@@ -310,41 +283,6 @@ export default function RecetteFiche() {
   );
 }
 
-/** Confirmation de « J'ai cuisiné ça » : ce qu'il reste de chaque produit utilisé. */
-function CookSheet({ proposals, onClose, onConfirm }: { proposals: CookProposal[] | null; onClose: () => void; onConfirm: (p: CookProposal[]) => void }) {
-  const [edited, setEdited] = useState<Record<string, number>>({});
-  if (!proposals) return null;
-  const value = (p: CookProposal) => edited[p.item.id] ?? p.remaining;
-  return (
-    <BottomSheet visible onClose={onClose}>
-      <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 14 }}>
-        <Text variant="title2">Il te reste…</Text>
-        <Text variant="label" tone="secondary">Ajuste si besoin, puis valide pour mettre ton frigo à jour.</Text>
-        {proposals.map((p) => (
-          <View key={p.item.id} style={styles.cookRow}>
-            <View style={styles.flex}>
-              <Text variant="bodyStrong" numberOfLines={1}>{p.item.name}</Text>
-              <Text variant="label" tone={value(p) === 0 ? 'urgent' : 'secondary'}>
-                {value(p) === 0 ? 'Terminé' : `Il reste ${formatQuantity(value(p), p.item.unit)}`}{!p.exact ? ' · à vérifier' : ''}
-              </Text>
-            </View>
-            <Stepper
-              label={`reste de ${p.item.name}`}
-              value={value(p)}
-              min={0}
-              step={p.item.quantity <= 1 ? 0.25 : stepFor(p.item.unit)}
-              format={(v) => (v === 0 ? '0' : formatNumber(v))}
-              onChange={(v) => setEdited((e) => ({ ...e, [p.item.id]: Math.min(p.item.quantity, v) }))}
-            />
-          </View>
-        ))}
-        <Button size="lg" label="Mettre à jour le frigo" onPress={() => onConfirm(proposals.map((p) => ({ ...p, remaining: value(p) })))} />
-        <Button label="Annuler" variant="outline" onPress={onClose} />
-      </ScrollView>
-    </BottomSheet>
-  );
-}
-
 /** Proposés au premier rangement, quand le foyer n'a encore aucun dossier. */
 const FOLDER_IDEAS = ['Desserts', 'Repas de fête', 'Rapide en semaine', 'Apéro'];
 
@@ -360,7 +298,6 @@ const styles = StyleSheet.create({
   between: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
   step: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   stepNum: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  cookRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   source: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
   planned: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
   bold: { fontFamily: 'DMSans_700Bold' },

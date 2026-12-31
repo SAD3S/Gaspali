@@ -8,7 +8,7 @@ import { INGREDIENTS_BY_ID } from '@/data/ingredients';
 import type { RecipeIngredient, RecipeKind } from '@/data/recipes';
 import { deleteRecipe, saveRecipe, setInFolder } from '@/db/recipesRepo';
 import { resolveIngredient, searchIngredients } from '@/domain/ingredientMatch';
-import { KIND_LABELS } from '@/features/recipes/RecipeCard';
+import { KIND_LABELS } from '@/features/recipes/kinds';
 import { useRecipe, useRecipeOrganization } from '@/features/recipes/hooks';
 import { clearImportDraft, peekImportDraft } from '@/features/recipes/importDraft';
 import { pickRecipePhoto } from '@/services/photos';

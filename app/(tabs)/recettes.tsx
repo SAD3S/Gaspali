@@ -1,18 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { Download, FolderPlus, Plus, Search, Sparkles } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { FolderPlus, Plus, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useEffect, useMemo, useState } from 'react';
+import { SectionList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Chip, Field, SegmentedControl, showDialog, Text, useSnackbar } from '@/components/ui';
 import { createFolder, deleteFolder, renameFolder } from '@/db/recipesRepo';
+import { shoppingQuery } from '@/db/shoppingRepo';
+import { useInventory } from '@/features/inventory/hooks';
 import { isNoCook, missingEquipment } from '@/domain/equipment';
 import { normalizeText } from '@/domain/inventory';
-import { recipeTags, type Suggestion } from '@/domain/recipeEngine';
+import { recipeTags, savedNames, usesItem, type Suggestion } from '@/domain/recipeEngine';
 import { AI_RECIPES } from '@/config';
 import { AddRecipeSheet } from '@/features/recipes/AddRecipeSheet';
 import { WeekPlanner } from '@/features/planning/WeekPlanner';
-import { RecipeCard } from '@/features/recipes/RecipeCard';
-import { useAllRecipes, useRecipeOrganization, useSuggestions } from '@/features/recipes/hooks';
+import { RecipeCard, RecipeVisual } from '@/features/recipes/RecipeCard';
+import { useAllRecipes, useRecipeOrganization, useRescueFormulas, useSuggestions } from '@/features/recipes/hooks';
 import { useSettings } from '@/features/settings/settings';
 import { EmptyState } from '@/components/brand/EmptyState';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -30,8 +33,6 @@ const QUICK: { key: Quick; label: string }[] = [
   { key: 'sans-gluten', label: 'Sans gluten' },
 ];
 
-const FOLDERS_INLINE = 3;
-
 /** Onglet Recettes : suggestions anti-gaspi, filtres, tags, dossiers, ajout et import. */
 export default function Recettes() {
   const { colors } = useTheme();
@@ -47,7 +48,25 @@ export default function Recettes() {
   const [query, setQuery] = useState('');
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [allFolders, setAllFolders] = useState(false);
+  const [filters, setFilters] = useState(false);
+  const { data: shoppingRows } = useLiveQuery(shoppingQuery());
+  const shopping = shoppingRows ?? [];
+  const items = useInventory();
+  const formulas = useRescueFormulas();
+  // Arrivée depuis le frigo : seulement les recettes qui utilisent ces produits.
+  const [wanted, setWanted] = useState<string[]>([]);
+  useEffect(() => {
+    if (!params.produit) return;
+    setWanted(params.produit.split(','));
+    setView('idees');
+    setQuick('pour-toi');
+    setFolder(null);
+    setTag(null);
+    setQuery('');
+    router.setParams({ produit: undefined });
+  }, [params.produit]);
+  const wantedItems = items.filter((i) => wanted.includes(i.id));
+  const openRecipe = (id: string) => router.push({ pathname: '/recettes/[id]', params: { id } });
   const [adding, setAdding] = useState(false);
 
   const { equipment } = useSettings();
@@ -57,13 +76,6 @@ export default function Recettes() {
   }, [all, equipment]);
 
   const currentFolder = org.folders.find((f) => f.id === folder) ?? null;
-  // Au-delà de 3 dossiers : les premiers (et celui ouvert), puis « … » pour tout voir d'un coup.
-  const shownFolders = useMemo(() => {
-    if (org.folders.length <= FOLDERS_INLINE + 1) return org.folders;
-    const first = org.folders.slice(0, FOLDERS_INLINE);
-    return currentFolder && !first.includes(currentFolder) ? [currentFolder, ...first.slice(0, FOLDERS_INLINE - 1)] : first;
-  }, [org.folders, currentFolder]);
-
   const bySuggestion = useMemo(() => new Map(suggestions.map((s) => [s.recipe.id, s])), [suggestions]);
 
   // Tags proposés : ceux des recettes perso puis les plus courants.
@@ -83,49 +95,78 @@ export default function Recettes() {
     if (quick === 'sans-cuisson') rows = rows.filter((r) => isNoCook(r.recipe));
     if (quick === 'vegetarien') rows = rows.filter((r) => recipeTags(r.recipe).includes('végétarien'));
     if (quick === 'sans-gluten') rows = rows.filter((r) => recipeTags(r.recipe).includes('sans gluten'));
+    if (wantedItems.length) {
+      // Celles qui en utilisent le plus d'abord ; l'ordre du moteur départage.
+      const uses = (r: (typeof rows)[number]) => (r.s ? wantedItems.filter((i) => usesItem(r.s!, i.id)).length : 0);
+      rows = rows.map((r) => ({ r, n: uses(r) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => x.r);
+    }
     if (folder) rows = rows.filter((r) => org.byFolder.get(folder)?.has(r.recipe.id));
     if (tag) rows = rows.filter((r) => recipeTags(r.recipe).includes(tag));
     if (q) rows = rows.filter((r) => normalizeText(r.recipe.title).includes(q) || r.recipe.ingredients.some((i) => normalizeText(i.name ?? i.ingredientId ?? '').includes(q)));
     return rows;
-  }, [suggestions, quick, folder, tag, query, org, all]);
+  }, [suggestions, quick, folder, tag, query, org, all, wanted, items]);
+
+  const quickLabel = quick === 'pour-toi' ? null : QUICK.find((f) => f.key === quick)!.label;
+  const active = [
+    ...wantedItems.map((i) => ({ key: i.id, label: i.name, clear: () => setWanted((w) => w.filter((x) => x !== i.id)) })),
+    ...(quickLabel ? [{ key: 'quick', label: quickLabel, clear: () => setQuick('pour-toi') }] : []),
+    ...(currentFolder ? [{ key: 'folder', label: currentFolder.name, clear: () => setFolder(null) }] : []),
+    ...(tag ? [{ key: 'tag', label: `#${tag}`, clear: () => setTag(null) }] : []),
+  ];
+  const filtered = active.length > 0 || query.trim().length > 0;
+  const shownFormulas = wantedItems.length ? formulas.filter((s) => wantedItems.some((i) => usesItem(s, i.id))) : filtered ? [] : formulas;
+
+  // Sans filtre : la meilleure idée en grand, puis ce qu'on peut faire tout de suite, puis le rapide.
+  const sections = useMemo(() => {
+    type Section = { title: string; data: typeof list; big?: boolean };
+    if (filtered) return list.length ? [{ title: `${list.length} recette${list.length > 1 ? 's' : ''}`, data: list } as Section] : [];
+    const [first, ...rest] = list;
+    if (!first) return [];
+    const ready = rest.filter((r) => r.s?.allAvailable);
+    const express = rest.filter((r) => !r.s?.allAvailable && r.recipe.minutes <= 20);
+    const others = rest.filter((r) => !r.s?.allAvailable && r.recipe.minutes > 20);
+    return ([
+      { title: '', data: [first], big: true },
+      { title: `Tout est là · ${ready.length}`, data: ready },
+      { title: `Express, 20 min ou moins · ${express.length}`, data: express },
+      { title: `Autres idées · ${others.length}`, data: others },
+    ] as Section[]).filter((x) => x.data.length);
+  }, [list, filtered]);
 
   const header = (
     <View style={{ gap: 12, marginBottom: 12 }}>
-
-
-      <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Search size={20} color={colors.textSecondary} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Recette ou ingrédient"
-          placeholderTextColor={colors.textSecondary}
-          accessibilityLabel="Rechercher une recette"
-          style={[styles.input, { color: colors.text }]}
-        />
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {QUICK.map((f) => <Chip key={f.key} label={f.label} selected={quick === f.key} onPress={() => setQuick(f.key)} />)}
-      </ScrollView>
-
-      <View style={styles.wrapRow} accessibilityLabel="Dossiers">
-        {shownFolders.map((f) => (
-          <Chip
-            key={f.id}
-            label={`${f.name} · ${org.byFolder.get(f.id)?.size ?? 0}`}
-            selected={folder === f.id}
-            onPress={() => setFolder(folder === f.id ? null : f.id)}
+      <View style={styles.searchRow}>
+        <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Search size={20} color={colors.textSecondary} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Recette ou ingrédient"
+            placeholderTextColor={colors.textSecondary}
+            accessibilityLabel="Rechercher une recette"
+            style={[styles.input, { color: colors.text }]}
           />
-        ))}
-        {org.folders.length > shownFolders.length && (
-          <Chip label={`… ${org.folders.length} dossiers`} accessibilityLabel={`Voir les ${org.folders.length} dossiers`} onPress={() => setAllFolders(true)} />
-        )}
-        <Pressable accessibilityRole="button" accessibilityLabel="Créer un dossier" onPress={() => setNewFolder('')} style={[styles.addFolder, { borderColor: colors.border }]}>
-          <FolderPlus size={18} color={colors.primaryText} />
-          <Text variant="label" tone="primary" style={styles.bold}>Dossier</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={active.length ? `Filtres, ${active.length} actif${active.length > 1 ? 's' : ''}` : 'Filtres'}
+          onPress={() => setFilters(true)}
+          style={[styles.filter, { backgroundColor: active.length ? colors.primarySoft : colors.surface, borderColor: active.length ? colors.primary : colors.border }]}
+        >
+          <SlidersHorizontal size={20} color={active.length ? colors.primaryText : colors.text} />
         </Pressable>
       </View>
+
+      {active.length > 0 && (
+        <View style={styles.wrapRow}>
+          {active.map((f) => (
+            <Pressable key={f.key} accessibilityRole="button" accessibilityLabel={`Retirer le filtre ${f.label}`} onPress={f.clear} style={[styles.active, { backgroundColor: colors.primarySoft }]}>
+              <Text variant="label" tone="primary" style={styles.bold} numberOfLines={1}>{f.label}</Text>
+              <X size={16} color={colors.primaryText} />
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {currentFolder && (
         <View style={[styles.folderBar, { backgroundColor: colors.surface2 }]}>
@@ -157,48 +198,54 @@ export default function Recettes() {
         </View>
       )}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityLabel="Tags">
-        {tags.map((t) => <Chip key={t} label={`#${t}`} selected={tag === t} onPress={() => setTag(tag === t ? null : t)} />)}
-      </ScrollView>
+      {shownFormulas.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <View>
+            <Text variant="title2" accessibilityRole="header">Formules de sauvetage</Text>
+            <Text variant="label" tone="secondary">Rien à acheter : des bases remplies avec ton frigo.</Text>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.formulas}>
+            {shownFormulas.map((f) => {
+              const saved = savedNames(f).slice(0, 2);
+              return (
+                <Pressable
+                  key={f.recipe.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${f.recipe.title}, ${f.recipe.minutes} minutes`}
+                  onPress={() => openRecipe(f.recipe.id)}
+                  style={({ pressed }) => [styles.formula, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
+                >
+                  <RecipeVisual recipe={f.recipe} size="100%" height={96} rounded={14} />
+                  <Text variant="bodyStrong" numberOfLines={2} style={styles.formulaTitle}>{f.recipe.title}</Text>
+                  <Text variant="label" tone={saved.length ? 'primary' : 'secondary'} numberOfLines={2}>
+                    {saved.length ? `Sauve ${saved.join(', ').toLowerCase()}` : `${f.recipe.minutes} min`}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
 
-      {quick === 'pour-toi' && !folder && !tag && !query && (
-        <>
-          {AI_RECIPES ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Invente-moi une recette avec l’IA"
-              onPress={() => router.push('/recettes/ia')}
-              style={[styles.ai, { backgroundColor: colors.primarySoft }]}
-            >
-              <Sparkles size={22} color={colors.primaryText} />
-              <View style={{ flex: 1 }}>
-                <Text variant="bodyStrong" tone="primary">Invente-moi une recette</Text>
-                <Text variant="label" tone="primary">Une idée sur mesure avec ce qui périme bientôt</Text>
-              </View>
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Importer une recette depuis un site, une photo ou un fichier"
-              onPress={() => setAdding(true)}
-              style={[styles.ai, { backgroundColor: colors.primarySoft }]}
-            >
-              <Download size={22} color={colors.primaryText} />
-              <View style={{ flex: 1 }}>
-                <Text variant="bodyStrong" tone="primary">Importer une recette</Text>
-                <Text variant="label" tone="primary">Depuis un site, une photo de livre ou un fichier</Text>
-              </View>
-            </Pressable>
-          )}
-          <Text variant="label" tone="secondary">Classées pour utiliser d’abord ce qui périme bientôt.</Text>
-          {hiddenByEquipment > 0 && (
-            <Pressable accessibilityRole="link" onPress={() => router.push('/preferences')} hitSlop={6}>
-              <Text variant="label" tone="primary">
-                {hiddenByEquipment} recette{hiddenByEquipment > 1 ? 's' : ''} masquée{hiddenByEquipment > 1 ? 's' : ''} faute de matériel · Modifier
-              </Text>
-            </Pressable>
-          )}
-        </>
+  const footer = filtered ? undefined : (
+    <View style={{ gap: 12, marginTop: 20 }}>
+      {AI_RECIPES && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Invente-moi une recette avec l’IA" onPress={() => router.push('/recettes/ia')} style={[styles.ai, { backgroundColor: colors.primarySoft }]}>
+          <Sparkles size={22} color={colors.primaryText} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong" tone="primary">Invente-moi une recette</Text>
+            <Text variant="label" tone="primary">Une idée sur mesure avec ce qui périme bientôt</Text>
+          </View>
+        </Pressable>
+      )}
+      {hiddenByEquipment > 0 && (
+        <Pressable accessibilityRole="link" onPress={() => router.push('/preferences')} style={styles.hidden}>
+          <Text variant="label" tone="primary">
+            {hiddenByEquipment} recette{hiddenByEquipment > 1 ? 's' : ''} masquée{hiddenByEquipment > 1 ? 's' : ''} faute de matériel · Modifier
+          </Text>
+        </Pressable>
       )}
     </View>
   );
@@ -217,7 +264,7 @@ export default function Recettes() {
           value={view}
           onChange={(v) => setView(v)}
           options={[
-            { value: 'idees', label: 'Idées de recettes' },
+            { value: 'idees', label: 'Idées' },
             { value: 'semaine', label: 'Ma semaine' },
           ]}
         />
@@ -225,19 +272,24 @@ export default function Recettes() {
       {view === 'semaine' ? (
         <WeekPlanner />
       ) : (
-      <FlatList
-        data={list}
+      <SectionList
+        sections={sections}
         keyExtractor={(r) => r.recipe.id}
         ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (section.title ? <Text variant="overline" tone="secondary" accessibilityRole="header" style={styles.section}>{section.title}</Text> : null)}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
-        renderItem={({ item }) => (
+        renderItem={({ item, section }) => (
           <RecipeCard
             recipe={item.recipe}
             suggestion={item.s ?? bySuggestion.get(item.recipe.id)}
             favorite={org.favorites.has(item.recipe.id)}
-            onPress={() => router.push({ pathname: '/recettes/[id]', params: { id: item.recipe.id } })}
+            shopping={shopping}
+            big={section.big}
+            onPress={() => openRecipe(item.recipe.id)}
           />
         )}
         ListEmptyComponent={
@@ -250,6 +302,8 @@ export default function Recettes() {
               <EmptyState title="Pas encore de recette perso" text="Écris-la, importe-la d’un site ou prends-la en photo.">
                 <Button label="Ajouter une recette" variant="soft" onPress={() => setAdding(true)} />
               </EmptyState>
+            ) : wantedItems.length ? (
+              <EmptyState mood="clin" size={90} title="Pas de recette toute faite" text={shownFormulas.length ? 'Mais une formule ci-dessus les utilise.' : 'Essaie avec un seul produit, ou cherche un autre ingrédient.'} />
             ) : (
               <EmptyState mood="oups" size={90} title="Aucune recette ne correspond" text="Essaie un autre mot ou retire un filtre." />
             )}
@@ -274,33 +328,47 @@ export default function Recettes() {
           />
         </View>
       </BottomSheet>
-      <BottomSheet visible={allFolders} onClose={() => setAllFolders(false)}>
-        <ScrollView style={{ maxHeight: 520, flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}>
-          <Text variant="title2">Tes dossiers</Text>
+      <BottomSheet visible={filters} onClose={() => setFilters(false)}>
+        <ScrollView style={{ maxHeight: 560, flexShrink: 1 }} contentContainerStyle={{ gap: 14 }}>
+          <Text variant="title2">Filtres</Text>
           <View style={styles.wrapRow}>
-            <Chip label={`♥ Favoris · ${org.favorites.size}`} selected={quick === 'favoris' && !folder} onPress={() => { setFolder(null); setQuick('favoris'); setAllFolders(false); }} />
-            {org.folders.map((f) => (
-              <Chip
-                key={f.id}
-                label={`${f.name} · ${org.byFolder.get(f.id)?.size ?? 0}`}
-                selected={folder === f.id}
-                onPress={() => {
-                  setFolder(folder === f.id ? null : f.id);
-                  setAllFolders(false);
-                }}
-              />
-            ))}
+            {QUICK.map((f) => <Chip key={f.key} label={f.label} selected={quick === f.key} onPress={() => setQuick(f.key)} />)}
           </View>
-          <Button
-            label="Nouveau dossier"
-            variant="soft"
-            icon={<FolderPlus size={18} color={colors.primaryText} />}
-            onPress={() => {
-              setAllFolders(false);
-              setNewFolder('');
-            }}
-          />
-          <Button label="Fermer" variant="outline" onPress={() => setAllFolders(false)} />
+          <Text variant="bodyStrong">Dossiers</Text>
+          <View style={styles.wrapRow}>
+            {org.folders.map((f) => (
+              <Chip key={f.id} label={`${f.name} · ${org.byFolder.get(f.id)?.size ?? 0}`} selected={folder === f.id} onPress={() => setFolder(folder === f.id ? null : f.id)} />
+            ))}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Créer un dossier"
+              onPress={() => {
+                setFilters(false);
+                setNewFolder('');
+              }}
+              style={[styles.addFolder, { borderColor: colors.border }]}
+            >
+              <FolderPlus size={18} color={colors.primaryText} />
+              <Text variant="label" tone="primary" style={styles.bold}>Dossier</Text>
+            </Pressable>
+          </View>
+          <Text variant="bodyStrong">Envie de…</Text>
+          <View style={styles.wrapRow}>
+            {tags.map((t) => <Chip key={t} label={t} selected={tag === t} onPress={() => setTag(tag === t ? null : t)} />)}
+          </View>
+          <Button size="lg" label={`Voir ${list.length} recette${list.length > 1 ? 's' : ''}`} onPress={() => setFilters(false)} />
+          {active.length > 0 && (
+            <Button
+              label="Tout effacer"
+              variant="outline"
+              onPress={() => {
+                setQuick('pour-toi');
+                setFolder(null);
+                setTag(null);
+                setWanted([]);
+              }}
+            />
+          )}
         </ScrollView>
       </BottomSheet>
       <BottomSheet visible={renaming !== null} onClose={() => setRenaming(null)}>
@@ -328,9 +396,17 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingTop: 4, paddingBottom: 60 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   round: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, minHeight: 50 },
+  searchRow: { flexDirection: 'row', gap: 10 },
+  filter: { width: 50, minHeight: 50, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  active: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, minHeight: MIN_TOUCH, maxWidth: '100%' },
+  bleed: { marginHorizontal: -20 },
+  formulas: { gap: 10, paddingHorizontal: 20 },
+  formula: { width: 164, borderWidth: 1, borderRadius: radius.card, padding: 10, gap: 6 },
+  formulaTitle: { minHeight: 44 },
+  section: { marginTop: 18, marginBottom: 10 },
+  hidden: { minHeight: MIN_TOUCH, justifyContent: 'center' },
+  search: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, minHeight: 50 },
   input: { flex: 1, fontFamily: 'DMSans_400Regular', fontSize: 16, minHeight: MIN_TOUCH },
-  row: { gap: 8 },
   addFolder: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: MIN_TOUCH, borderRadius: radius.chip, borderWidth: 1, borderStyle: 'dashed' },
   empty: { alignItems: 'center', gap: 12, marginTop: 40 },
   ai: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 14, minHeight: 64 },

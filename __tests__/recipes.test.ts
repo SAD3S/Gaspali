@@ -197,7 +197,7 @@ describe('« J’ai cuisiné ça »', () => {
     expect(at(20).allAvailable).toBe(true);
     expect(at(17).allAvailable).toBe(true); // un peu moins : ça passe
     expect(at(5)).toMatchObject({ allAvailable: false, missing: 1 });
-    expect(missingIngredients(at(5), 4)).toEqual([{ label: 'crème fraîche', ingredientId: 'creme', quantity: 15, unit: 'cl' }]);
+    expect(missingIngredients(at(5), 4)).toEqual([{ label: 'crème fraîche', ingredientId: 'creme', quantity: 15, unit: 'cl', partial: true }]);
     expect(at(10, 2).allAvailable).toBe(true); // assez pour 2 personnes
   });
 

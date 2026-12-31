@@ -12,7 +12,7 @@ import { DIET_LABELS, evaluateRecipe, recipeAllergens, type Recipe } from '@/dom
 import { useAuth } from '@/features/account/AuthProvider';
 import { useInventory } from '@/features/inventory/hooks';
 import { IngredientChecks } from '@/features/recipes/IngredientChecks';
-import { KIND_LABELS } from '@/features/recipes/RecipeCard';
+import { KIND_LABELS } from '@/features/recipes/kinds';
 import { useHouseholdPrefs } from '@/features/recipes/hooks';
 import { useSettings } from '@/features/settings/settings';
 import { AiRecipeError, buildAiPayload, generateAiRecipe, type AiRecipeResult } from '@/services/aiRecipes';

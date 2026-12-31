@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BUILTIN_RECIPES } from '@/data/recipes';
 import { LOCAL_USER, parseProfile, profilesQuery } from '@/db/dietaryRepo';
 import { mealPlanQuery } from '@/db/mealPlanRepo';
 import { foldersQuery, linksQuery, personalRecipesQuery, rowToRecipe } from '@/db/recipesRepo';
 import { availableAfterReservations, computeReservations, type PlanEntry, type Reservation } from '@/domain/planner';
+import { isFormula, rescueFormulas } from '@/domain/rescueFormulas';
 import { suggestRecipes, type EngineContext, type MemberPrefs, type Recipe, type Suggestion } from '@/domain/recipeEngine';
 import { useAuth } from '@/features/account/AuthProvider';
 import { useMembers } from '@/features/account/hooks';
@@ -21,7 +22,23 @@ export function useAllRecipes(): Recipe[] {
 
 export function useRecipe(id: string): Recipe | undefined {
   const all = useAllRecipes();
+  const ctx = useEngineContext();
+  // Une formule dépend du stock : on garde celle qu'on a ouverte, même quand le frigo change ensuite.
+  const [kept, setKept] = useState<Recipe | undefined>();
+  const formula = isFormula(id);
+  const now = useMemo(() => (formula && kept?.id !== id ? rescueFormulas(ctx).find((s) => s.recipe.id === id)?.recipe : undefined), [formula, kept, id, ctx]);
+  useEffect(() => {
+    if (now) setKept(now);
+  }, [now]);
+  if (formula) return kept?.id === id ? kept : now;
   return all.find((r) => r.id === id);
+}
+
+/** Formules de sauvetage remplies avec le stock non réservé par le planning. */
+export function useRescueFormulas(): Suggestion[] {
+  const ctx = useEngineContext();
+  const reservations = useReservations();
+  return useMemo(() => rescueFormulas({ ...ctx, items: availableAfterReservations(ctx.items, reservations) }), [ctx, reservations]);
 }
 
 export interface RecipeOrganization {
