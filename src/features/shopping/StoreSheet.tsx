@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { BottomSheet, Button, Chip, Text } from '@/components/ui';
 import { INGREDIENTS_BY_ID } from '@/data/ingredients';
-import { lastPaidPrice } from '@/db/inventoryRepo';
+import { lastPaidPrice, suggestExpiry } from '@/db/inventoryRepo';
 import type { ShoppingRow } from '@/db/schema';
 import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/domain/categories';
 import { formatShortDate } from '@/domain/dates';
@@ -30,7 +30,13 @@ interface Props {
 export function StoreSheet({ row, onClose, onStore }: Props) {
   const initialCategory = row ? categoryOf(row) : 'autre';
   const [category, setCategory] = useState<CategoryId>(initialCategory);
-  const [form, setForm] = useState<ItemFormValue>(() => defaultForm(initialCategory, row?.quantity ?? null, row?.unit ?? null));
+  const [form, setForm] = useState<ItemFormValue>(() => {
+    const f = defaultForm(initialCategory, row?.quantity ?? null, row?.unit ?? null);
+    // Ce que les achats précédents ont appris.
+    if (!row) return f;
+    const s = suggestExpiry({ name: row.name, category: initialCategory, location: f.location });
+    return { ...f, expiresAt: s.expiresAt, dateType: s.dateType };
+  });
   const [touched, setTouched] = useState(false);
   const hints = useMemo((): PriceHint[] => {
     const last = row ? lastPaidPrice(null, row.name) : null;

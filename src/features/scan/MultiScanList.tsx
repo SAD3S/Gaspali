@@ -1,4 +1,4 @@
-import { CalendarDays, Minus, Plus, X } from 'lucide-react-native';
+import { CalendarDays, Camera, Minus, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Button, ProductAvatar, Sheet, Text } from '@/components/ui';
@@ -15,15 +15,21 @@ import { MIN_TOUCH } from '@/theme/tokens';
 interface Props {
   entries: MultiEntry[];
   stock: (Item & { row?: { productId?: string | null } })[];
-  onChange: (code: string, patch: Partial<MultiEntry>) => void;
-  onRemove: (code: string) => void;
+  onChange: (id: string, patch: Partial<MultiEntry>) => void;
+  onRemove: (id: string) => void;
+  /** Ouvre le détail d'un produit (contenance, rayon, prix). */
+  onOpen: (e: MultiEntry) => void;
+  /** Deux dates différentes pour le même produit. */
+  onSplit: (id: string) => void;
+  /** Lire la date sur l'emballage (null : pas de caméra). */
+  onReadDate: ((e: MultiEntry) => void) | null;
   onAddAll: () => void;
   /** Code-barres abîmé ou pas de caméra : le saisir. */
   onManual: () => void;
 }
 
-/** Liste du mode « Plusieurs produits » : un produit par code scanné, tout est ajouté d'un coup. */
-export function MultiScanList({ entries, stock, onChange, onRemove, onAddAll, onManual }: Props) {
+/** Les produits scannés : corrigeables d'une touche, ajoutés d'un coup. */
+export function MultiScanList({ entries, stock, onChange, onRemove, onOpen, onSplit, onReadDate, onAddAll, onManual }: Props) {
   const [dateFor, setDateFor] = useState<MultiEntry | null>(null);
   const ready = entries.filter(entryReady).length;
   const missingName = entries.filter((e) => e.status === 'unknown' && !e.name.trim()).length;
@@ -39,7 +45,10 @@ export function MultiScanList({ entries, stock, onChange, onRemove, onAddAll, on
       </View>
       <ScrollView style={styles.flex} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {entries.map((e) => (
-          <Row key={e.code} entry={e} stock={stock} onChange={(patch) => onChange(e.code, patch)} onRemove={() => onRemove(e.code)} onDate={() => setDateFor(e)} />
+          <Row key={e.id} entry={e} stock={stock} onChange={(patch) => onChange(e.id, patch)} onRemove={() => onRemove(e.id)} onDate={() => setDateFor(e)}
+            onOpen={() => onOpen(e)}
+            onSplit={() => onSplit(e.id)}
+            onReadDate={onReadDate ? () => onReadDate(e) : null} />
         ))}
       </ScrollView>
       {missingName > 0 && (
@@ -60,7 +69,7 @@ export function MultiScanList({ entries, stock, onChange, onRemove, onAddAll, on
           title={dateFor.name || 'Date du produit'}
           onClose={() => setDateFor(null)}
           onConfirm={(d) => {
-            onChange(dateFor.code, { expiresAt: d, dateTouched: true });
+            onChange(dateFor.id, { expiresAt: d, dateTouched: true });
             setDateFor(null);
           }}
         />
@@ -69,12 +78,15 @@ export function MultiScanList({ entries, stock, onChange, onRemove, onAddAll, on
   );
 }
 
-function Row({ entry: e, stock, onChange, onRemove, onDate }: {
+function Row({ entry: e, stock, onChange, onRemove, onDate, onOpen, onSplit, onReadDate }: {
   entry: MultiEntry;
   stock: Props['stock'];
   onChange: (patch: Partial<MultiEntry>) => void;
   onRemove: () => void;
   onDate: () => void;
+  onOpen: () => void;
+  onSplit: () => void;
+  onReadDate: (() => void) | null;
 }) {
   const { colors, freshness } = useTheme();
   const already = useMemo(
@@ -90,7 +102,9 @@ function Row({ entry: e, stock, onChange, onRemove, onDate }: {
           <ActivityIndicator color={colors.primary} />
         </View>
       ) : (
-        <ProductAvatar name={e.name || '?'} category={e.category} size={44} imageUri={e.imageUrl ?? undefined} />
+        <Pressable accessibilityRole="button" accessibilityLabel={`Détail de ${e.name || 'ce produit'}`} onPress={onOpen}>
+          <ProductAvatar name={e.name || '?'} category={e.category} size={44} imageUri={e.imageUrl ?? undefined} />
+        </Pressable>
       )}
       <View style={styles.flex}>
         {e.status === 'unknown' ? (
@@ -103,7 +117,7 @@ function Row({ entry: e, stock, onChange, onRemove, onDate }: {
             style={[styles.input, { color: colors.text, backgroundColor: colors.surface, borderColor: e.name.trim() ? colors.surface : freshness.urgent.fg }]}
           />
         ) : (
-          <Text variant="bodyStrong" numberOfLines={1}>{e.status === 'loading' ? 'Recherche du produit…' : e.name}</Text>
+          <Text variant="bodyStrong" numberOfLines={2} onPress={e.status === 'found' ? onOpen : undefined}>{e.status === 'loading' ? 'Recherche du produit…' : e.name}</Text>
         )}
         <View style={styles.meta}>
           <Pressable
@@ -118,11 +132,21 @@ function Row({ entry: e, stock, onChange, onRemove, onDate }: {
               {e.dateTouched ? '' : '≈ '}{formatShortDate(e.expiresAt)}
             </Text>
           </Pressable>
-          <Text variant="label" tone="secondary" numberOfLines={1} style={styles.flex}>
+          {!e.dateTouched && onReadDate && e.status !== 'loading' && (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Lire la date de ${e.name || 'ce produit'}`} onPress={onReadDate} hitSlop={10}>
+              <Camera size={16} color={colors.primaryText} />
+            </Pressable>
+          )}
+          <Text variant="label" tone="secondary" numberOfLines={1}>
             {LOCATION_LABELS[e.location]}
             {e.status === 'found' && e.packQuantity > 0 ? ` · ${formatQuantity(e.packQuantity, e.packUnit)}` : ''}
           </Text>
         </View>
+        {e.count > 1 && (
+          <Pressable accessibilityRole="button" onPress={onSplit} hitSlop={6}>
+            <Text variant="label" tone="primary" style={[styles.bold, styles.small12]}>Dates différentes ?</Text>
+          </Pressable>
+        )}
         {already && <Text variant="label" tone="primary" numberOfLines={1} style={styles.small12}>Déjà au frigo : {already.replace(/^Tu as déjà : |^Tu en as déjà /, '')}</Text>}
       </View>
       <View style={styles.count}>
@@ -150,7 +174,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, padding: 10 },
   avatarSlot: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, marginTop: 2 },
   date: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 },
   bold: { fontFamily: 'DMSans_700Bold' },
   small12: { fontSize: 12 },

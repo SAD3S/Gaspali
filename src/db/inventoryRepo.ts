@@ -1,10 +1,11 @@
 import { and, desc, eq, isNotNull, isNull, like } from 'drizzle-orm';
-import { addDays } from '@/domain/dates';
+import { addDays, startOfDay } from '@/domain/dates';
+import { learnedShelf } from '@/domain/learnedShelf';
 import { factsFor, parseFacts, WASTE_CAUSES, type EventFacts, type WasteCause } from '@/domain/progress';
 import { convert } from '@/domain/units';
 import type { DateType } from '@/domain/freshness';
 import { getCategory, type Location } from '@/domain/categories';
-import { consumePartially, freezerExtension, normalizeText, openItem, thawPlan, type Item, type ItemStatus } from '@/domain/inventory';
+import { consumePartially, defaultExpiry, freezerExtension, normalizeText, openItem, thawPlan, type Item, type ItemStatus } from '@/domain/inventory';
 import { maybeRestock } from '@/features/shopping/restock';
 import { ownership, trackInsert, trackPatch } from '@/sync/outbox';
 import { db } from './client';
@@ -262,6 +263,25 @@ export function freezeItem(id: string): () => void {
   const before = getItem(id);
   if (!before) return () => {};
   return moveTo(id, 'congelo', true);
+}
+
+/**
+ * Date proposée pour un produit : ce que ses achats précédents ont appris, sinon la durée du rayon.
+ * `from` : nombre d'achats utilisés (0 : durée du rayon).
+ */
+export function suggestExpiry(p: { name: string; productId?: string | null; category: string; location: Location }, bought: Date = new Date()): { expiresAt: Date; dateType: DateType; from: number } {
+  const learned = learnedShelf(
+    db
+      .select({ name: inventoryItems.name, productId: inventoryItems.productId, location: inventoryItems.location, dateType: inventoryItems.dateType, addedAt: inventoryItems.createdAt, expiresAt: inventoryItems.expiresAt })
+      .from(inventoryItems)
+      .where(and(eq(inventoryItems.expiryEstimated, false), isNull(inventoryItems.openedAt), isNull(inventoryItems.thawedAt), isNull(inventoryItems.deletedAt)))
+      .orderBy(desc(inventoryItems.createdAt))
+      .limit(1000)
+      .all(),
+    p,
+  );
+  if (learned) return { expiresAt: addDays(startOfDay(bought), learned.days), dateType: learned.dateType, from: learned.from };
+  return { expiresAt: defaultExpiry(p.category, p.location, bought), dateType: getCategory(p.category).dateType, from: 0 };
 }
 
 export function historyQuery(itemId: string) {

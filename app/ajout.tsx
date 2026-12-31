@@ -1,19 +1,24 @@
 import { router } from 'expo-router';
-import { Camera, ChevronLeft, Plus, Search, X } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { Camera, Check, ChevronLeft, Plus, Search, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Chip, ProductAvatar, Text, useSnackbar } from '@/components/ui';
+import { AisleIcon, Button, Chip, ProductAvatar, Text, useSnackbar } from '@/components/ui';
 import { FRESH_PRESETS, type FreshPreset } from '@/data/freshProducts';
-import { addItem, lastPaidPrice } from '@/db/inventoryRepo';
+import { addItem, lastPaidPrice, suggestExpiry, undoAdd } from '@/db/inventoryRepo';
 import { CATEGORY_LIST, getCategory, LOCATION_LABELS, type CategoryId, type Location } from '@/domain/categories';
 import { addDays, formatShortDate } from '@/domain/dates';
 import { defaultExpiry, normalizeText } from '@/domain/inventory';
+import { formatQuantity } from '@/domain/quantity';
 import type { PriceHint } from '@/domain/prices';
 import { ItemForm, type ItemFormValue } from '@/features/inventory/ItemForm';
 import { pickProductPhoto } from '@/services/photos';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
+
+/** Les rayons dans l'ordre de la liste : légumes et fruits d'abord. */
+const AISLES = [...new Set(FRESH_PRESETS.map((p) => p.category))].map(getCategory);
 
 interface Draft {
   name: string;
@@ -26,11 +31,13 @@ interface Draft {
 }
 
 function draftFromPreset(p: FreshPreset): Draft {
+  // Une date lue lors d'un achat précédent vaut mieux que la durée type.
+  const learned = suggestExpiry({ name: p.name, category: p.category, location: p.location });
   return {
     name: p.name,
     category: p.category,
     estimated: true,
-    form: { dateType: getCategory(p.category).dateType, expiresAt: addDays(new Date(), p.days), quantity: p.quantity, unit: p.unit, location: p.location },
+    form: { dateType: learned.from ? learned.dateType : getCategory(p.category).dateType, expiresAt: learned.from ? learned.expiresAt : addDays(new Date(), p.days), quantity: p.quantity, unit: p.unit, location: p.location },
   };
 }
 
@@ -44,17 +51,38 @@ function draftFromName(name: string, category: CategoryId = 'autre'): Draft {
   };
 }
 
-/** Ajout sans code-barres : fruits, légumes, vrac, restes maison. */
+/**
+ * Sans code-barres : on coche ce qu'on a (fruits, légumes, vrac) et tout part au frigo d'un coup.
+ * Appui long ou nom tapé : le détail d'un seul produit.
+ */
 export default function Ajout() {
   const { colors } = useTheme();
   const snackbar = useSnackbar();
   const [query, setQuery] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 
   const matches = useMemo(() => {
     const q = normalizeText(query);
     return q ? FRESH_PRESETS.filter((p) => normalizeText(p.name).includes(q)) : FRESH_PRESETS;
   }, [query]);
+
+  const toggle = (name: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    const next = new Set(picked);
+    if (!next.delete(name)) next.add(name);
+    setPicked(next);
+  };
+
+  const addPicked = () => {
+    const ids = FRESH_PRESETS.filter((p) => picked.has(p.name)).map((p) => {
+      const d = draftFromPreset(p);
+      return addItem({ name: d.name, category: d.category, ...d.form, expiryEstimated: true });
+    });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    snackbar.show(`${ids.length} produit${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''}`, () => undoAdd(ids));
+    router.back();
+  };
 
   const save = (another: boolean) => {
     if (!draft || !draft.name.trim()) return;
@@ -113,7 +141,6 @@ export default function Ajout() {
             <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Search size={20} color={colors.textSecondary} />
               <TextInput
-                autoFocus
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Tomates, baguette, reste de lasagnes…"
@@ -134,22 +161,40 @@ export default function Ajout() {
               </Pressable>
             )}
 
-            <Text variant="overline" tone="secondary">{query ? 'Suggestions' : 'Produits frais courants'}</Text>
-            {matches.map((p) => (
-              <Pressable
-                key={p.name}
-                accessibilityRole="button"
-                accessibilityLabel={`${p.name}, ${getCategory(p.category).label}`}
-                onPress={() => setDraft(draftFromPreset(p))}
-                style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}
-              >
-                <ProductAvatar name={p.name} category={p.category} size={40} />
-                <View style={styles.flex}>
-                  <Text variant="bodyStrong">{p.name}</Text>
-                  <Text variant="label" tone="secondary">{getCategory(p.category).label} · {LOCATION_LABELS[p.location]} · ~{p.days} j</Text>
+            <Text variant="overline" tone="secondary">{query ? 'Suggestions' : 'Coche ce que tu as'}</Text>
+            <Text variant="label" tone="secondary">Appui long : quantité, date, photo.</Text>
+            {AISLES.map((c) => {
+              const inAisle = matches.filter((p) => p.category === c.id);
+              if (!inAisle.length) return null;
+              return (
+                <View key={c.id} style={styles.aisle}>
+                  <View style={styles.aisleHead}>
+                    <AisleIcon category={c.id} size={20} color={colors.primary} />
+                    <Text variant="bodyStrong" accessibilityRole="header">{c.label}</Text>
+                  </View>
+                  <View style={styles.grid}>
+                    {inAisle.map((p) => {
+                      const on = picked.has(p.name);
+                      return (
+                        <Pressable
+                          key={p.name}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          accessibilityLabel={`${p.name}, ${formatQuantity(p.quantity, p.unit)}, environ ${p.days} jours`}
+                          accessibilityHint="Appui long pour régler la quantité et la date"
+                          onPress={() => toggle(p.name)}
+                          onLongPress={() => setDraft(draftFromPreset(p))}
+                          style={[styles.cell, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.surface }]}
+                        >
+                          {on && <Check size={16} color={colors.primaryText} strokeWidth={3} />}
+                          <Text variant="body" color={on ? colors.primaryText : colors.text}>{p.name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
-              </Pressable>
-            ))}
+              );
+            })}
           </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -199,6 +244,11 @@ export default function Ajout() {
             </View>
           </ScrollView>
         )}
+        {!draft && picked.size > 0 && (
+          <View style={[styles.bottom, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+            <Button size="lg" label={`Ajouter ${picked.size} produit${picked.size > 1 ? 's' : ''}`} onPress={addPicked} />
+          </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -213,6 +263,11 @@ const styles = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, minHeight: 50 },
   input: { flex: 1, fontFamily: 'DMSans_400Regular', fontSize: 16, minHeight: MIN_TOUCH },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 10, minHeight: 60 },
+  aisle: { gap: 10, marginTop: 6 },
+  aisleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cell: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH, borderWidth: 1.5, borderRadius: 14, paddingHorizontal: 14 },
+  bottom: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth },
   plus: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   nameInput: { flex: 1, fontFamily: 'BricolageGrotesque_700Bold', fontSize: 20, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 52 },

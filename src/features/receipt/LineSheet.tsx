@@ -82,13 +82,15 @@ export function LineSheet({ line, purchased, onClose, onSave }: Props) {
                 category,
                 ingredientId: ingredientOfName(name),
                 source: 'alias',
+                doubtful: false,
+                validated: true,
                 dateConfirmed: confirmed,
                 price: parsePrice(price),
                 include: true,
               })
             }
           />
-          <Button label="Ne pas ajouter" variant="outline" onPress={() => onSave({ ...line, include: false })} />
+          <Button label="Ne pas ajouter" variant="outline" onPress={() => onSave({ ...line, include: false, doubtful: false })} />
         </View>
       </ScrollView>
     </BottomSheet>

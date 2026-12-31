@@ -1,4 +1,4 @@
-import { addScan, entryReady, entryToItem, resolveScan, unitPriceFromLast } from '@/domain/multiScan';
+import { addScan, entryReady, entryToItem, mergeEntries, resolveScan, splitEntry, unitPriceFromLast } from '@/domain/multiScan';
 import type { ScannedProduct } from '@/domain/offProduct';
 
 const today = new Date(2026, 11, 3);
@@ -63,5 +63,30 @@ describe('scan de plusieurs produits', () => {
     expect(unitPriceFromLast({ value: 6, quantity: 12 }, 4)).toBe(2);
     expect(unitPriceFromLast({ value: 2.5, quantity: null }, 4)).toBe(2.5);
     expect(unitPriceFromLast(null, 4)).toBeNull();
+  });
+
+  it('deux paquets identiques, deux dates : une ligne chacun', () => {
+    let list = addScan(addScan([], yaourts.barcode, today).list, yaourts.barcode, today).list;
+    list = resolveScan(list, yaourts.barcode, { product: yaourts, productId: 'p1', unitPrice: null }, today);
+    list = splitEntry(list, list[0]!.id);
+    expect(list.map((e) => e.count)).toEqual([1, 1]);
+    expect(new Set(list.map((e) => e.id)).size).toBe(2);
+    // Restées à la même date : une seule ligne à l'ajout. Dates différentes : deux produits.
+    expect(mergeEntries(list)).toMatchObject([{ count: 2 }]);
+    list = list.map((e, i) => (i ? e : { ...e, expiresAt: new Date(2026, 11, 9), dateTouched: true }));
+    expect(mergeEntries(list)).toHaveLength(2);
+  });
+
+  it('un exemplaire scanné après la lecture d’une date a sa propre ligne', () => {
+    const dated = resolveScan(addScan([], yaourts.barcode, today).list, yaourts.barcode, { product: yaourts, productId: 'p1', unitPrice: null }, today).map((e) => ({ ...e, dateTouched: true }));
+    const { list } = addScan(dated, yaourts.barcode, today);
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ dateTouched: false, status: 'found', count: 1 });
+  });
+
+  it('propose la date apprise des achats précédents', () => {
+    const learned = new Date(2026, 11, 10);
+    const [e] = resolveScan(addScan([], yaourts.barcode, today).list, yaourts.barcode, { product: yaourts, productId: 'p1', unitPrice: null, date: { expiresAt: learned, dateType: 'DLC', from: 3 } }, today);
+    expect(e).toMatchObject({ expiresAt: learned, learnedFrom: 3, dateTouched: false });
   });
 });

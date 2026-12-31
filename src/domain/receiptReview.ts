@@ -26,6 +26,10 @@ export interface ReviewLine {
   price: number | null;
   include: boolean;
   nonFood: boolean;
+  /** Nom incertain, pas encore confirmé : montré en premier, jamais mémorisé tel quel. */
+  doubtful: boolean;
+  /** Nom confirmé ou corrigé : il peut être retenu pour ce libellé de ticket. */
+  validated: boolean;
 }
 
 /** Un ticket de moins de 2 semaines sert de date d'achat pour estimer les dates limites. */
@@ -44,7 +48,7 @@ export function estimateExpiry(category: CategoryId, location: Location, purchas
 /** Transforme un ticket analysé en lignes à revoir, avec emplacement, date et quantité proposés. */
 export function buildReview(
   parsed: ParsedReceipt,
-  ctx: { aliases: Map<string, ReceiptAlias>; products: KnownProduct[] },
+  ctx: { aliases: Map<string, ReceiptAlias>; products: KnownProduct[]; expiry?: (p: { name: string; category: CategoryId; location: Location }, bought: Date) => { expiresAt: Date; dateType: DateType } },
   part = 0,
   now: Date = new Date(),
 ): ReviewLine[] {
@@ -56,6 +60,8 @@ export function buildReview(
     const jar = (m.category === 'legumes' || m.category === 'fruits') && m.source !== 'alias' && ['cl', 'ml', 'L'].includes(q.unit);
     const c = getCategory(jar ? 'conserves' : m.category);
     const location = jar ? c.location : (m.location ?? c.location);
+    const learned = ctx.expiry?.({ name: m.name, category: c.id, location }, purchased);
+    const today = startOfDay(now);
     return {
       id: `${part}-${item.index}`,
       raw: item.raw,
@@ -67,12 +73,14 @@ export function buildReview(
       quantity: q.quantity,
       unit: q.unit,
       location,
-      dateType: c.dateType,
-      expiresAt: estimateExpiry(c.id, location, purchased, now),
+      dateType: learned?.dateType ?? c.dateType,
+      expiresAt: learned ? (learned.expiresAt < today ? today : learned.expiresAt) : estimateExpiry(c.id, location, purchased, now),
       dateConfirmed: false,
       price: item.price,
       include: !item.nonFood && item.price !== 0,
       nonFood: item.nonFood,
+      doubtful: !item.nonFood && m.source === 'aucun',
+      validated: false,
     };
   });
 }

@@ -3,12 +3,13 @@ import { Camera, Check, Image as ImageIcon, TriangleAlert, X } from 'lucide-reac
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Card, FreshnessBadge, Text, useSnackbar } from '@/components/ui';
-import { addItem } from '@/db/inventoryRepo';
+import { Button, Card, FreshnessBadge, showDialog, Text, useSnackbar } from '@/components/ui';
+import { addItem, suggestExpiry } from '@/db/inventoryRepo';
 import { learnAlias, loadAliases, loadKnownProducts } from '@/db/receiptRepo';
 import { removeBought } from '@/db/shoppingRepo';
 import { LOCATION_LABELS } from '@/domain/categories';
 import { formatLongDate } from '@/domain/dates';
+import { needsDate } from '@/domain/freshness';
 import { formatQuantity } from '@/domain/quantity';
 import { groupRows, parseReceipt, rowsFromText } from '@/domain/receipt';
 import { ingredientOfName } from '@/domain/receiptMatch';
@@ -57,7 +58,7 @@ export default function Ticket() {
   /** Ajoute les lignes d'une partie du ticket (un long ticket se prend en plusieurs photos). */
   const analyse = useCallback((rows: string[]): number => {
     const parsed = parseReceipt(rows);
-    const added = buildReview(parsed, { aliases: loadAliases(), products: loadKnownProducts() }, parts.current++);
+    const added = buildReview(parsed, { aliases: loadAliases(), products: loadKnownProducts(), expiry: suggestExpiry }, parts.current++);
     count.current += added.length;
     setLines((prev) => [...prev, ...added]);
     // Plusieurs tickets : les totaux s'additionnent (la suite d'un long ticket n'a pas de total).
@@ -122,8 +123,9 @@ export default function Ticket() {
 
   const save = () => {
     const kept = lines.filter((l) => l.include);
+    const undated: string[] = [];
     for (const l of kept) {
-      addItem({
+      const item = {
         name: l.name,
         category: l.category,
         quantity: l.quantity,
@@ -133,20 +135,29 @@ export default function Ticket() {
         expiresAt: l.expiresAt,
         expiryEstimated: !l.dateConfirmed,
         price: l.price,
-      });
-      // Apprentissage : la prochaine fois, ce libellé donnera directement ce produit.
-      learnAlias(l.key, { name: l.name, category: l.category, location: l.location, unit: l.unit });
+      };
+      const id = addItem(item);
+      if (needsDate(item)) undated.push(id);
+      // On ne retient que les noms confirmés ou corrigés : une mauvaise lecture ne se répète pas.
+      if (l.validated) learnAlias(l.key, { name: l.name, category: l.category, location: l.location, unit: l.unit });
     }
     const removed = removeBought(kept.map((l) => ({ name: l.name, ingredientId: ingredientOfName(l.name) })));
     snackbar.show(
       `${kept.length} produit${kept.length > 1 ? 's' : ''} ajouté${kept.length > 1 ? 's' : ''}` +
         (removed ? ` · ${removed} retiré${removed > 1 ? 's' : ''} de la liste de courses` : ''),
     );
+    // D'abord quitter l'écran : fermer la question ne doit pas permettre d'ajouter deux fois.
     router.replace('/inventaire');
+    if (!undated.length) return;
+    showDialog('Lire les dates maintenant ?', `Le ticket ne les donne pas. ${undated.length} produit${undated.length > 1 ? 's frais ont' : ' frais a'} une date estimée.`, [
+      { text: 'Plus tard', style: 'cancel' },
+      { text: 'On y va', onPress: () => router.push({ pathname: '/verifier', params: { ids: undated.join(',') } }) },
+    ]);
   };
 
-  const food = lines.filter((l) => !l.nonFood);
-  const other = lines.filter((l) => l.nonFood);
+  const doubtful = lines.filter((l) => l.doubtful);
+  const food = lines.filter((l) => !l.nonFood && !l.doubtful);
+  const other = lines.filter((l) => l.nonFood && !l.doubtful);
   const summary = reviewSummary(lines);
   const readTotal = Math.round(lines.reduce((s, l) => s + (l.price ?? 0), 0) * 100) / 100;
   const mismatch = meta.total !== null && Math.abs(meta.total - readTotal) > 0.05;
@@ -225,7 +236,7 @@ export default function Ticket() {
               <View style={styles.estimated}>
                 <FreshnessBadge state="a_verifier" label="Date estimée" showDot={false} />
                 <Text variant="label" tone="secondary" style={styles.flex}>
-                  Le ticket ne donne pas les dates : elles sont estimées selon le type de produit. Touche une ligne pour corriger.
+                  Le ticket ne donne pas les dates : elles sont estimées. Touche une ligne pour corriger.
                 </Text>
               </View>
               {mismatch && (
@@ -238,6 +249,27 @@ export default function Ticket() {
               )}
             </Card>
 
+            {doubtful.length > 0 && (
+              <>
+                <Text variant="overline" tone="secondary" accessibilityRole="header">À vérifier d’abord · {doubtful.length}</Text>
+                <Text variant="label" tone="secondary">Je ne suis pas sûr de ces noms. Corrige-les, ou confirme : je ne retiens que ce que tu valides.</Text>
+                {doubtful.map((l) => (
+                  <Card key={l.id} style={{ gap: 10 }}>
+                    <View>
+                      <Text variant="bodyStrong">{l.name}</Text>
+                      <Text variant="label" tone="secondary">Sur le ticket : {l.raw}</Text>
+                    </View>
+                    <View style={styles.doubt}>
+                      <Button label="C’est ça" variant="soft" onPress={() => update({ ...l, doubtful: false, validated: true })} style={styles.flex} />
+                      <Button label="Corriger" variant="outline" onPress={() => setEditing(l)} style={styles.flex} />
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Ne pas ajouter ${l.name}`} onPress={() => update({ ...l, doubtful: false, include: false })} style={[styles.round, { borderColor: colors.border }]}>
+                        <X size={20} color={colors.textSecondary} />
+                      </Pressable>
+                    </View>
+                  </Card>
+                ))}
+              </>
+            )}
             {food.length > 0 && <Text variant="overline" tone="secondary" accessibilityRole="header">À ranger</Text>}
             {food.length > 0 && (
               <Card style={{ paddingVertical: 4 }}>
@@ -258,7 +290,7 @@ export default function Ticket() {
             )}
 
             <Button label="Ajouter la suite du ticket" variant="outline" icon={<Camera size={18} color={colors.text} />} onPress={addNextPart} />
-            <Button label="Ajouter d’autres tickets ou captures" variant="outline" icon={<ImageIcon size={18} color={colors.text} />} onPress={addOtherReceipts} />
+            <Button label="Autres tickets ou captures" variant="outline" icon={<ImageIcon size={18} color={colors.text} />} onPress={addOtherReceipts} />
             <Button label="Saisir une ligne manquante" variant="outline" onPress={() => setPhase('saisie')} />
           </ScrollView>
           <View style={[styles.bottomBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
@@ -312,7 +344,6 @@ function LineRow({ line: l, first, onToggle, onPress }: { line: ReviewLine; firs
           <Text variant="bodyStrong" numberOfLines={1} style={!l.include && { color: colors.textSecondary }}>{l.name}</Text>
           <Text variant="label" tone="secondary" numberOfLines={1}>
             {formatQuantity(l.quantity, l.unit)} · {LOCATION_LABELS[l.location]} · {l.dateConfirmed ? '' : '≈ '}{shortDate(l.expiresAt)}
-            {l.source === 'aucun' ? ' · à vérifier' : ''}
           </Text>
           <Text variant="label" tone="secondary" numberOfLines={1} style={styles.raw}>{l.raw}</Text>
         </View>
@@ -328,6 +359,7 @@ const styles = StyleSheet.create({
   round: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 24 },
   content: { padding: 20, paddingTop: 4, gap: 12, paddingBottom: 40 },
+  doubt: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   estimated: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   textArea: { minHeight: 220, borderWidth: 1, borderRadius: radius.tile, padding: 14, fontFamily: 'DMSans_400Regular', fontSize: 15, textAlignVertical: 'top' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 64 },

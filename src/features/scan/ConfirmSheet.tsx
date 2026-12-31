@@ -41,14 +41,15 @@ interface Props {
   details: ProductDetails;
   onDetails: (patch: Partial<ProductDetails>) => void;
   onCategory: (c: CategoryId) => void;
-  burst: boolean;
   /** Prix suggérés (dernier prix payé, prix relevés), déjà multipliés par la quantité. */
   priceHints: PriceHint[];
+  /** Date proposée d'après les achats précédents (0 : durée du rayon). */
+  learnedFrom: number;
   onAdd: () => void;
   onCancel: () => void;
 }
 
-/** Feuille de confirmation après un scan (maquette « Ajout après scan »). */
+/** Détail d'un produit de la liste de scan : nom, contenance, date, nombre, prix. */
 export function ConfirmSheet(p: Props) {
   const { colors, freshness } = useTheme();
   const [focused, setFocused] = useState<'nom' | 'pack' | null>(null);
@@ -176,7 +177,7 @@ export function ConfirmSheet(p: Props) {
             <View style={styles.flex}>
               <Text variant="bodyStrong" color={freshness.a_verifier.fg}>Date estimée</Text>
               <Text variant="label" color={freshness.a_verifier.fg}>
-                Selon le type de produit ({getCategory(p.details.category).label.toLowerCase()}). Lis la vraie date sur l’emballage pour des alertes justes.
+                {p.learnedFrom ? `D’après ${p.learnedFrom > 1 ? `tes ${p.learnedFrom} derniers achats` : 'ton dernier achat'}.` : `Selon le type de produit (${getCategory(p.details.category).label.toLowerCase()}).`} Lis la vraie date sur l’emballage.
               </Text>
             </View>
             <Button label="Lire la date" size="md" icon={<Camera size={18} color={colors.onPrimary} />} onPress={p.onReadDate} />
@@ -200,8 +201,8 @@ export function ConfirmSheet(p: Props) {
         </Text>
 
         <View style={{ gap: 6 }}>
-          <Button size="lg" label={p.burst ? 'Ajouter et scanner le suivant' : 'Ajouter'} onPress={p.onAdd} disabled={!canAdd} />
-          <Button label="Ignorer ce produit" variant="outline" onPress={p.onCancel} style={styles.ghost} />
+          <Button size="lg" label="Valider" onPress={p.onAdd} disabled={!canAdd} />
+          <Button label="Retirer de la liste" variant="outline" onPress={p.onCancel} style={styles.ghost} />
         </View>
       </ScrollView>
     </Sheet>
