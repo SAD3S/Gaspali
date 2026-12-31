@@ -284,6 +284,43 @@ export function suggestExpiry(p: { name: string; productId?: string | null; cate
   return { expiresAt: defaultExpiry(p.category, p.location, bought), dateType: getCategory(p.category).dateType, from: 0 };
 }
 
+/** Boîte à restes de ce produit (`null` : aucune). Renvoie l'annulation. */
+export function setBox(id: string, box: number | null): () => void {
+  const row = getItem(id);
+  if (!row) return () => {};
+  const eventId = logEvent(row, 'modif', null, JSON.stringify({ box }));
+  return () => cancelEvent(eventId);
+}
+
+export function boxesQuery() {
+  return db
+    .select({ itemId: events.itemId, detail: events.detail, createdAt: events.createdAt })
+    .from(events)
+    .where(and(eq(events.type, 'modif'), like(events.detail, '%"box"%'), isNull(events.deletedAt)));
+}
+
+const RESTES = getCategory('restes');
+/** Durée de garde des restes, en jours. */
+export const LEFTOVER_DAYS = { frigo: RESTES.shelfDays, congelo: RESTES.freezerDays ?? 60 };
+
+/** Range des restes, dans une boîte ou non. Renvoie l'annulation. */
+export function addLeftover({ name, portions, place, box }: { name: string; portions: number; place: 'frigo' | 'congelo'; box?: number | null }): () => void {
+  const id = addItem({
+    name,
+    category: 'restes',
+    quantity: portions,
+    unit: 'portion',
+    location: place,
+    dateType: place === 'frigo' ? 'DLC' : 'DDM',
+    expiresAt: addDays(new Date(), LEFTOVER_DAYS[place]),
+  });
+  const unbox = box ? setBox(id, box) : null;
+  return () => {
+    unbox?.();
+    undoAdd([id]);
+  };
+}
+
 /** « Je m'en occupe » (ou plus). Renvoie l'annulation. */
 export function setClaim(id: string, claim: boolean): () => void {
   const row = getItem(id);
@@ -328,7 +365,7 @@ export function seedDemo(): void {
   rows.forEach(addItem);
   const biscottes = db.select().from(inventoryItems).where(eq(inventoryItems.name, 'Biscottes complètes')).get();
   if (biscottes) updateItem(biscottes.id, { openedAt: d(-3) });
-  // Historique des 5 derniers mois, pour que l'écran Statistiques ait quelque chose à montrer.
+  // Historique des 5 derniers mois, pour que l'écran Progrès ait quelque chose à montrer.
   if (!db.select().from(events).where(like(events.detail, '%"demo"%')).get()) {
     const { householdId, userId } = ownership();
     const history: [number, string, string, number, number][] = [

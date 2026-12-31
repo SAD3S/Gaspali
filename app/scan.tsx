@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { Image as ImageIcon, Keyboard, Leaf, Type, X, Zap, ZapOff } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -20,6 +20,7 @@ import type { PriceHint } from '@/domain/prices';
 import type { ItemFormValue } from '@/features/inventory/ItemForm';
 import { ConfirmSheet, type ProductDetails, type SheetProduct } from '@/features/scan/ConfirmSheet';
 import { DateResultSheet } from '@/features/scan/DateResultSheet';
+import { parseBoxCode } from '@/domain/boxes';
 import { alreadyInStock, alreadyMessage } from '@/domain/duplicates';
 import { useInventory } from '@/features/inventory/hooks';
 import { FinishSheet, type FinishTarget } from '@/features/scan/FinishSheet';
@@ -103,6 +104,8 @@ export default function Scan() {
   }, []);
   const priceHints = unitHints.map((h) => (form.quantity > 1 ? { amount: Math.round(h.amount * form.quantity * 100) / 100, label: `${h.label} × ${form.quantity}` } : h));
 
+  // Une boîte s'ouvre par-dessus le scan : la caméra ne relit rien en dessous.
+  const focused = useIsFocused();
   const lastCode = useRef<{ code: string; at: number } | null>(null);
   const busy = useRef(false);
 
@@ -143,11 +146,18 @@ export default function Scan() {
   }, [setList]);
 
   const handleCode = useCallback(async (raw: string) => {
-    const code = normalizeBarcode(raw);
+    // Étiquette d'une boîte à restes : son contenu, ou ce qu'on y range.
+    const box = parseBoxCode(raw);
+    const code = box ? raw : /^[\d\s]+$/.test(raw) ? normalizeBarcode(raw) : null;
     if (!code || busy.current) return;
     const last = lastCode.current;
     if (last && last.code === code && Date.now() - last.at < SAME_CODE_COOLDOWN) return;
     lastCode.current = { code, at: Date.now() };
+    if (box) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      router.push({ pathname: '/boite/[n]', params: { n: String(box) } });
+      return;
+    }
     if (tabRef.current !== 'finir') {
       setTab('code');
       addCode(code);
@@ -356,8 +366,8 @@ export default function Scan() {
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
-          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e'] }}
-          onBarcodeScanned={mode === 'scanning' ? onBarcodeScanned : undefined}
+          barcodeScannerSettings={{ barcodeTypes: ['ean13', 'ean8', 'upc_a', 'upc_e', 'qr'] }}
+          onBarcodeScanned={mode === 'scanning' && focused ? onBarcodeScanned : undefined}
           accessibilityLabel="Vue caméra"
         />
       )}

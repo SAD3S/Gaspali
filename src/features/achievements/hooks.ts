@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { useMemo } from 'react';
 import { progressEventsQuery } from '@/db/inventoryRepo';
 import { computeBadges, weeklyChallenge, weeklyRegularity, type Badge, type Challenge, type Regularity } from '@/domain/achievements';

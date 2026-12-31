@@ -1,3 +1,4 @@
+import { boxOf } from './boxes';
 import { claimOf } from './claims';
 import type { FreshnessInput } from './freshness';
 import { assess, isUnsafe } from './freshness';
@@ -87,8 +88,8 @@ export function toActs(events: ProgressEvent[]): Act[] {
   const out: Act[] = [];
   for (const e of events) {
     if (e.deletedAt || e.detail === 'demo') continue;
-    // « Je m'en occupe » n'est pas encore un geste.
-    if (claimOf(e.detail) !== null) continue;
+    // « Je m'en occupe » et le numéro de boîte ne sont pas des gestes.
+    if (claimOf(e.detail) !== null || boxOf(e.detail) !== undefined) continue;
     const facts = parseFacts(e.detail);
     const old = facts.f === undefined;
     const kind = e.type === 'consomme' || e.type === 'partiel' ? 'mange' : e.type === 'jete' ? 'jete' : facts.frozen ? 'congele' : 'autre';

@@ -1,7 +1,7 @@
 import { CalendarDays, Camera, Minus, Plus, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Button, ProductAvatar, Sheet, Text } from '@/components/ui';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Button, ProductAvatar, Sheet, Text, Skeleton } from '@/components/ui';
 import { CalendarSheet } from '@/components/ui/CalendarSheet';
 import { LOCATION_LABELS } from '@/domain/categories';
 import { formatShortDate } from '@/domain/dates';
@@ -98,9 +98,7 @@ function Row({ entry: e, stock, onChange, onRemove, onDate, onOpen, onSplit, onR
   return (
     <View style={[styles.row, { backgroundColor: colors.surface2 }]}>
       {e.status === 'loading' ? (
-        <View style={[styles.avatarSlot, { backgroundColor: colors.surface }]}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
+        <Skeleton width={44} height={44} radius={13} />
       ) : (
         <Pressable accessibilityRole="button" accessibilityLabel={`Détail de ${e.name || 'ce produit'}`} onPress={onOpen}>
           <ProductAvatar name={e.name || '?'} category={e.category} size={44} imageUri={e.imageUrl ?? undefined} />
@@ -173,7 +171,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, padding: 10 },
-  avatarSlot: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, marginTop: 2 },
   date: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28 },
   bold: { fontFamily: 'DMSans_700Bold' },

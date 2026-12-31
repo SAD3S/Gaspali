@@ -19,7 +19,7 @@ L’éditeur de l’application Gaspalli. Pour toute question ou demande, contac
 
 ## Ce qui ne quitte jamais ton téléphone
 
-- Les photos prises pour lire une date limite ou un ticket de caisse : le texte est lu sur le téléphone, la photo n’est ni envoyée ni conservée.
+- Les photos prises pour lire une date limite ou un ticket de caisse : le texte est lu sur le téléphone, la photo n’est ni envoyée ni conservée. Pendant la « ronde des dates », les images sont lues puis effacées aussitôt.
 - La caméra : utilisée seulement pendant un scan.
 - Les rappels : programmés sur le téléphone, sans serveur de notifications.
 
@@ -58,4 +58,4 @@ Les échanges avec le serveur sont chiffrés. Les données d’un foyer ne sont 
 
 ## Mises à jour
 
-Dernière mise à jour : 25 novembre 2026. En cas de changement important, l’app te le signalera.
+Dernière mise à jour : 31 décembre 2026. En cas de changement important, l’app te le signalera.

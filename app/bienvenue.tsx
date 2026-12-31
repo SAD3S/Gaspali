@@ -1,176 +1,184 @@
+import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { BellRing, ChefHat, ScanLine, Users, type LucideIcon } from 'lucide-react-native';
-import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Check, ChevronLeft } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Pepin, type PepinMood } from '@/components/brand/Pepin';
+import { Pepin } from '@/components/brand/Pepin';
 import { ThreadBackground } from '@/components/brand/ThreadBackground';
-import { Button, Text } from '@/components/ui';
+import { AisleIcon, Button, Card, FreshnessBadge, ProductAvatar, Text } from '@/components/ui';
+import { CalendarSheet } from '@/components/ui/CalendarSheet';
+import { STARTERS } from '@/data/starters';
+import { addItem, undoAdd, updateItem } from '@/db/inventoryRepo';
+import { getCategory } from '@/domain/categories';
+import { addDays, startOfDay } from '@/domain/dates';
+import { assess } from '@/domain/freshness';
+import { formatTime } from '@/domain/notifications';
+import { savedNames, type Suggestion } from '@/domain/recipeEngine';
 import { useAuth } from '@/features/account/AuthProvider';
-import { EquipmentPicker } from '@/features/settings/EquipmentPicker';
-import { updateSettings } from '@/features/settings/settings';
+import { useInventory } from '@/features/inventory/hooks';
+import { useRescueFormulas, useSuggestions } from '@/features/recipes/hooks';
+import { RecipeVisual } from '@/features/recipes/RecipeCard';
+import { updateSettings, useSettings } from '@/features/settings/settings';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
 
-/** Pépin présente l'app : une bulle (sa voix), puis le titre et l'explication. */
-const SLIDES: { Icon: LucideIcon | null; mood: PepinMood; say: string; title: string; text: string }[] = [
-  {
-    Icon: null,
-    mood: 'joie',
-    say: 'Salut, moi c’est Pépin !',
-    title: 'Bienvenue sur Gaspalli',
-    text: 'Je t’aide à finir ce qu’il y a dans ton frigo avant qu’il ne soit trop tard. Je te montre ?',
-  },
-  {
-    Icon: ScanLine,
-    mood: 'sourire',
-    say: 'Montre-moi tes courses, je retiens tout.',
-    title: 'Scanne tes courses',
-    text: 'Code-barres, date limite ou ticket de caisse : ton frigo se remplit en quelques secondes.',
-  },
-  {
-    Icon: BellRing,
-    mood: 'clin',
-    say: 'Je te préviens avant que ça périme. Une fois par jour, pas plus.',
-    title: 'Ne laisse plus rien périmer',
-    text: 'Gaspalli te montre quoi finir en premier et te prévient au bon moment.',
-  },
-  {
-    Icon: ChefHat,
-    mood: 'joie',
-    say: 'Et je te trouve quoi cuisiner avec ce qui doit partir.',
-    title: 'Cuisine ce qui doit partir',
-    text: 'Des recettes et un planning de la semaine qui utilisent d’abord tes produits les plus urgents.',
-  },
-];
+const WANTED = 3;
+const STEPS = 4;
 
-/** Bulle de Pépin, pointe vers le bas (vers lui). */
-function Bubble({ text }: { text: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.bubbleWrap}>
-      <View style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text variant="bodyStrong" style={styles.center}>{text}</Text>
-      </View>
-      <View style={[styles.tail, { backgroundColor: colors.surface, borderColor: colors.border }]} />
-    </View>
-  );
-}
-
-/** Pépin et le symbole de l'étape dans une pastille. */
-function PepinVisual({ Icon, mood }: { Icon: LucideIcon | null; mood: PepinMood }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.visual}>
-      <Pepin size={170} mood={mood} float />
-      {Icon && (
-        <View style={[styles.badge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
-          <Icon size={26} color={colors.onPrimary} />
-        </View>
-      )}
-    </View>
-  );
-}
-
-/** Présentation du premier lancement par Pépin (4 écrans), équipement de la cuisine, puis compte / foyer ou mode local. */
+/**
+ * Premier lancement : trois produits qu'on a vraiment, et l'app montre tout de suite ce qu'elle en fait.
+ * Rien à lire avant, le compte vient à la fin.
+ */
 export default function Bienvenue() {
   const { colors } = useTheme();
-  const { width } = useWindowDimensions();
   const auth = useAuth();
-  const scroller = useRef<ScrollViewInstance>(null);
-  const [page, setPage] = useState(0);
-  // Après les présentations : l'équipement de la cuisine, puis le choix du mode.
-  const last = SLIDES.length + 1;
-
-  const goTo = (p: number) => {
-    scroller.current?.scrollTo({ x: p * width, animated: true });
-    setPage(p);
-  };
+  const [step, setStep] = useState(0);
+  const [picked, setPicked] = useState<string[]>([]);
+  /** Produits enregistrés ici : revenir en arrière et changer d'avis ne les double pas. */
+  const added = useRef<{ key: string; ids: string[] }>({ key: '', ids: [] });
+  const [ids, setIds] = useState<string[]>([]);
 
   const finish = (next: '/' | '/compte' | '/compte/connexion') => {
     updateSettings({ onboardingDone: true });
     router.replace(next);
   };
+  const back = () => setStep((s) => (s === 3 && !ids.length ? 1 : s - 1));
 
-  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const p = Math.round(e.nativeEvent.contentOffset.x / Math.max(1, width));
-    if (p !== page) setPage(p);
+  useEffect(() => {
+    if (step === 0) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      back();
+      return true;
+    });
+    return () => sub.remove();
+  });
+
+  const toggle = (name: string) => {
+    Haptics.selectionAsync().catch(() => {});
+    setPicked((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
   };
+
+  const saveProducts = () => {
+    const key = [...picked].sort().join('|');
+    if (key !== added.current.key) {
+      undoAdd(added.current.ids);
+      const now = new Date();
+      const next = STARTERS.filter((x) => picked.includes(x.name)).map(({ days, ...x }) => {
+        const c = getCategory(x.category);
+        return addItem({ ...x, location: c.location, dateType: c.dateType, expiresAt: addDays(startOfDay(now), days), expiryEstimated: true });
+      });
+      added.current = { key, ids: next };
+      setIds(next);
+    }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setStep(2);
+  };
+
+  const skipProducts = () => {
+    undoAdd(added.current.ids);
+    added.current = { key: '', ids: [] };
+    setIds([]);
+    setPicked([]);
+    setStep(3);
+  };
+
+  const missing = WANTED - picked.length;
 
   return (
     <SafeAreaView style={[styles.flex, { backgroundColor: colors.background }]}>
       <ThreadBackground variant={5} />
       <View style={styles.top}>
-        <Text variant="title2" style={{ color: colors.primaryText }}>Gaspalli</Text>
-        {page < last && (
-          <Pressable accessibilityRole="button" onPress={() => goTo(last)} hitSlop={10} style={styles.skip}>
-            <Text variant="label" tone="secondary" style={styles.bold}>Passer</Text>
+        {step > 0 ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={back} style={styles.back}>
+            <ChevronLeft size={24} color={colors.text} />
           </Pressable>
+        ) : (
+          <Text variant="title2" tone="primary">Gaspalli</Text>
         )}
-      </View>
-
-      <ScrollView
-        ref={scroller}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScroll}
-        onScroll={onScroll}
-        scrollEventThrottle={64}
-        style={styles.flex}
-      >
-        {SLIDES.map(({ Icon, mood, say, title, text }) => (
-          <View key={title} style={[styles.page, { width }]} accessible accessibilityLabel={`Pépin : ${say} ${title}. ${text}`}>
-            <Bubble text={say} />
-            <PepinVisual Icon={Icon} mood={mood} />
-            <Text variant="title1" style={styles.center}>{title}</Text>
-            <Text variant="body" tone="secondary" style={[styles.center, styles.text]}>{text}</Text>
-          </View>
-        ))}
-
-        <ScrollView style={{ width }} contentContainerStyle={[styles.page, styles.kitchen]}>
-          <View style={styles.kitchenHead}>
-            <Pepin size={72} mood="clin" />
-            <View style={[styles.bubbleSide, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Text variant="bodyStrong">Dis-moi ce que tu as, je trie les recettes.</Text>
-            </View>
-          </View>
-          <Text variant="title1" style={styles.center}>Ta cuisine</Text>
-          <Text variant="body" tone="secondary" style={[styles.center, styles.text]}>
-            Décoche ce que tu n’as pas : on ne te proposera pas de recette impossible. Modifiable dans Paramètres › Préférences.
-          </Text>
-          <EquipmentPicker />
-        </ScrollView>
-
-        <View style={[styles.page, { width }]}>
-          <Bubble text={auth.cloud ? 'Tu cuisines à plusieurs ? Je partage tout avec ton foyer.' : 'C’est tout bon, on y va !'} />
-          <PepinVisual Icon={auth.cloud ? Users : null} mood="joie" />
-          <Text variant="title1" style={styles.center}>On commence ?</Text>
-          <Text variant="body" tone="secondary" style={[styles.center, styles.text]}>
-            {auth.cloud
-              ? 'Avec un compte, tu partages le frigo, les courses et le planning avec ton foyer, en temps réel. Sans compte, tout reste sur ce téléphone.'
-              : 'Tes données restent sur ce téléphone. Pas de publicité, rien n’est revendu.'}
-          </Text>
-        </View>
-      </ScrollView>
-
-      <View style={styles.bottom}>
-        <View style={styles.dots} accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: last + 1, now: page + 1 }}>
-          {Array.from({ length: last + 1 }, (_, i) => (
-            <View key={i} style={[styles.dot, { backgroundColor: i === page ? colors.primary : colors.border, width: i === page ? 22 : 8 }]} />
+        <View style={styles.dots} accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: STEPS, now: step + 1 }}>
+          {Array.from({ length: STEPS }, (_, i) => (
+            <View key={i} style={[styles.dot, { backgroundColor: i === step ? colors.primary : colors.border, width: i === step ? 22 : 8 }]} />
           ))}
         </View>
-        {page < last ? (
-          <Button size="lg" label="Suivant" onPress={() => goTo(page + 1)} />
-        ) : auth.cloud ? (
+      </View>
+
+      <Animated.View key={step} entering={FadeIn.duration(220)} style={styles.flex}>
+        <ScrollView contentContainerStyle={styles.page}>
+          {step === 0 && (
+            <View style={styles.hero}>
+              <Pepin size={180} mood="joie" float />
+              <Text variant="title1" style={styles.center}>Salut, moi c’est Pépin</Text>
+              <Text variant="body" tone="secondary" style={[styles.center, styles.text]}>
+                Je t’aide à finir ce qu’il y a dans ton frigo avant qu’il ne soit trop tard. On essaie avec trois produits ?
+              </Text>
+            </View>
+          )}
+          {step === 1 && (
+            <>
+              <Text variant="title1" accessibilityRole="header">Ouvre ton frigo</Text>
+              <Text variant="body" tone="secondary">Touche trois produits que tu as vraiment.</Text>
+              <View style={styles.grid}>
+                {STARTERS.map((x) => {
+                  const on = picked.includes(x.name);
+                  return (
+                    <Pressable
+                      key={x.name}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={x.name}
+                      onPress={() => toggle(x.name)}
+                      style={[styles.tile, { backgroundColor: on ? colors.primarySoft : colors.surface, borderColor: on ? colors.primary : colors.border }]}
+                    >
+                      <AisleIcon category={x.category} size={28} color={on ? colors.primaryText : colors.textSecondary} />
+                      <Text variant="label" color={on ? colors.primaryText : colors.text} style={styles.center} numberOfLines={2}>{x.name}</Text>
+                      {on && <View style={[styles.tick, { backgroundColor: colors.primary }]}><Check size={12} color={colors.onPrimary} strokeWidth={3} /></View>}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          )}
+          {step === 2 && <Preview ids={ids} />}
+          {step === 3 && (
+            <View style={styles.hero}>
+              <Pepin size={150} mood="clin" float />
+              <Text variant="title1" style={styles.center}>{auth.cloud ? 'Tu vis à plusieurs ?' : 'C’est prêt'}</Text>
+              <Text variant="body" tone="secondary" style={[styles.center, styles.text]}>
+                {auth.cloud
+                  ? 'Avec un compte, ton foyer partage le même frigo, les mêmes courses et les mêmes repas. Sans compte, tout reste sur ce téléphone.'
+                  : 'Tes données restent sur ce téléphone. Pas de publicité, rien n’est revendu.'}
+              </Text>
+            </View>
+          )}
+        </ScrollView>
+      </Animated.View>
+
+      <View style={styles.bottom}>
+        {step === 0 && (
           <>
-            <Button size="lg" label="Créer un foyer ou le rejoindre" onPress={() => finish(auth.session ? '/compte' : '/compte/connexion')} />
-            <Button label="Continuer sans compte" variant="outline" onPress={() => finish('/')} />
+            <Button size="lg" label="On essaie" onPress={() => setStep(1)} />
+            {auth.cloud && <Button label="J’ai déjà un foyer" variant="outline" onPress={() => finish(auth.session ? '/compte' : '/compte/connexion')} />}
           </>
-        ) : (
-          <Button size="lg" label="C’est parti" onPress={() => finish('/')} />
         )}
-        <Pressable accessibilityRole="link" onPress={() => router.push('/confidentialite')} hitSlop={8} style={styles.privacy}>
+        {step === 1 && (
+          <>
+            <Button size="lg" label={missing > 0 ? `Encore ${missing}` : `Continuer avec ${picked.length} produits`} disabled={missing > 0} onPress={saveProducts} />
+            <Button label="Mon frigo est vide" variant="outline" onPress={skipProducts} />
+          </>
+        )}
+        {step === 2 && <Button size="lg" label="Continuer" onPress={() => setStep(3)} />}
+        {step === 3 &&
+          (auth.cloud ? (
+            <>
+              <Button size="lg" label="Créer un foyer ou le rejoindre" onPress={() => finish(auth.session ? '/compte' : '/compte/connexion')} />
+              <Button label="Continuer sans compte" variant="outline" onPress={() => finish('/')} />
+            </>
+          ) : (
+            <Button size="lg" label="C’est parti" onPress={() => finish('/')} />
+          ))}
+        <Pressable accessibilityRole="link" onPress={() => router.push('/confidentialite')} style={styles.privacy}>
           <Text variant="label" tone="secondary" style={styles.center}>Confidentialité et données</Text>
         </Pressable>
       </View>
@@ -178,24 +186,90 @@ export default function Bienvenue() {
   );
 }
 
+/** Ce que l'app fait déjà des trois produits : l'ordre, une idée de repas, le rappel. */
+function Preview({ ids }: { ids: string[] }) {
+  const { colors } = useTheme();
+  const { notifications: n } = useSettings();
+  const items = useInventory()
+    .filter((i) => ids.includes(i.id))
+    .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime());
+  const formulas = useRescueFormulas();
+  const suggestions = useSuggestions();
+  const [dating, setDating] = useState<string | null>(null);
+  const target = items.find((i) => i.id === dating);
+  // Une recette où tout est là, sinon une formule qui se contente du frigo, sinon la meilleure idée.
+  const names = new Set(items.map((i) => i.name));
+  const uses = (s: Suggestion) => savedNames(s).some((n) => names.has(n));
+  const idea = suggestions.find((s) => s.allAvailable && uses(s)) ?? formulas.find(uses) ?? suggestions.find(uses);
+  const saved = idea ? savedNames(idea).slice(0, 3) : [];
+  return (
+    <>
+      <Text variant="title1" accessibilityRole="header">Je m’occupe de la suite</Text>
+      <Text variant="overline" tone="secondary">À finir dans cet ordre</Text>
+      <Card style={{ paddingVertical: 6 }}>
+        {items.map((i, k) => {
+          const f = assess(i);
+          return (
+            <Animated.View key={i.id} entering={FadeInDown.delay(120 * k)}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${i.name}, ${f.label}. Changer la date`}
+                onPress={() => setDating(i.id)}
+                style={[styles.row, k > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+              >
+                <ProductAvatar name={i.name} category={i.category} size={40} />
+                <Text variant="bodyStrong" style={styles.flex}>{i.name}</Text>
+                <FreshnessBadge state={f.state} label={f.label} />
+              </Pressable>
+            </Animated.View>
+          );
+        })}
+      </Card>
+      <Text variant="label" tone="secondary">« ≈ » : une date que j’estime. Touche un produit pour mettre celle de l’emballage.</Text>
+      {idea && (
+        <Animated.View entering={FadeInDown.delay(480)}>
+          <Text variant="overline" tone="secondary" style={{ marginBottom: 10 }}>Une idée pour ce soir</Text>
+          <Card style={styles.idea}>
+            <RecipeVisual recipe={idea.recipe} size={72} rounded={18} />
+            <View style={styles.flex}>
+              <Text variant="bodyStrong">{idea.recipe.title}</Text>
+              <Text variant="label" tone="secondary">{idea.recipe.minutes} min</Text>
+              {saved.length > 0 && <Text variant="label" tone="primary" numberOfLines={2}>Avec {saved.join(', ').toLowerCase()}</Text>}
+            </View>
+          </Card>
+        </Animated.View>
+      )}
+      <Text variant="body" tone="secondary">Et un seul rappel par jour, à {formatTime(n.hour, n.minute)}, quand il y a quelque chose à finir.</Text>
+      <CalendarSheet
+        key={dating ?? 'ferme'}
+        visible={!!target}
+        value={target?.expiresAt ?? new Date()}
+        title={target ? `Date de ${target.name}` : undefined}
+        onClose={() => setDating(null)}
+        onConfirm={(d) => {
+          if (target) updateItem(target.id, { expiresAt: d, expiryEstimated: false });
+          setDating(null);
+        }}
+      />
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  bold: { fontFamily: 'DMSans_700Bold' },
   center: { textAlign: 'center' },
+  text: { maxWidth: 340 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, minHeight: MIN_TOUCH + 8 },
-  skip: { minHeight: MIN_TOUCH, justifyContent: 'center' },
-  page: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, gap: 16 },
-  kitchen: { flexGrow: 1, paddingVertical: 12, gap: 12 },
-  visual: { width: 190, height: 180, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  badge: { position: 'absolute', right: 4, bottom: 8, width: 52, height: 52, borderRadius: 26, borderWidth: 4, alignItems: 'center', justifyContent: 'center' },
-  bubbleWrap: { alignItems: 'center', maxWidth: 320 },
-  bubble: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 12 },
-  tail: { width: 16, height: 16, borderRightWidth: 1, borderBottomWidth: 1, transform: [{ rotate: '45deg' }], marginTop: -9 },
-  kitchenHead: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch' },
-  bubbleSide: { flex: 1, borderWidth: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
-  text: { maxWidth: 340, fontSize: 16, lineHeight: 23 },
-  bottom: { paddingHorizontal: 20, paddingBottom: 12, gap: 10 },
-  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginBottom: 6 },
+  back: { width: MIN_TOUCH, height: MIN_TOUCH, justifyContent: 'center' },
+  dots: { flexDirection: 'row', gap: 6 },
   dot: { height: 8, borderRadius: 4 },
-  privacy: { minHeight: MIN_TOUCH, justifyContent: 'center' },
+  page: { flexGrow: 1, padding: 20, gap: 14 },
+  hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 6 },
+  tile: { width: '30%', flexGrow: 1, minHeight: 92, borderWidth: 1.5, borderRadius: 20, padding: 10, gap: 8, alignItems: 'center', justifyContent: 'center' },
+  tick: { position: 'absolute', top: 8, right: 8, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
+  idea: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  bottom: { paddingHorizontal: 20, paddingBottom: 12, gap: 10 },
+  privacy: { minHeight: MIN_TOUCH, justifyContent: 'center', alignSelf: 'center' },
 });

@@ -1,3 +1,4 @@
+import * as Haptics from 'expo-haptics';
 import { Minus, Plus } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -60,13 +61,18 @@ export function Stepper({
 }) {
   const { colors } = useTheme();
   const btn = [styles.stepBtn, { backgroundColor: colors.surface }];
+  const change = (v: number) => {
+    if (v === value) return;
+    Haptics.selectionAsync().catch(() => {});
+    onChange(v);
+  };
   return (
     <View style={[styles.stepper, { backgroundColor: colors.surface2 }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Diminuer ${label}`} onPress={() => onChange(Math.max(min, Math.round((value - step) * 100) / 100))} style={btn}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Diminuer ${label}`} onPress={() => change(Math.max(min, Math.round((value - step) * 100) / 100))} style={btn}>
         <Minus size={18} color={colors.text} />
       </Pressable>
       <Text variant="bodyStrong" accessibilityLabel={`${label} : ${format(value)}`} style={styles.stepValue}>{format(value)}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Augmenter ${label}`} onPress={() => onChange(Math.min(max, Math.round((value + step) * 100) / 100))} style={btn}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Augmenter ${label}`} onPress={() => change(Math.min(max, Math.round((value + step) * 100) / 100))} style={btn}>
         <Plus size={18} color={colors.text} />
       </Pressable>
     </View>
@@ -120,7 +126,7 @@ const styles = StyleSheet.create({
   segItem: { minHeight: 38, minWidth: 54, paddingHorizontal: 12, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.button, padding: 4, gap: 4 },
   stepBtn: { width: MIN_TOUCH - 4, height: MIN_TOUCH - 4, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  stepValue: { minWidth: 32, textAlign: 'center' },
+  stepValue: { minWidth: 32, fontVariant: ['tabular-nums'], textAlign: 'center' },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, minHeight: 48, borderRadius: radius.button, alignItems: 'center', justifyContent: 'center' },
 });

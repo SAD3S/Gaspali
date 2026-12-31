@@ -1,14 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { BottomSheet, Button, SegmentedControl, Stepper, Text, useSnackbar } from '@/components/ui';
-import { addItem, consumePart, undoAdd } from '@/db/inventoryRepo';
+import { BottomSheet, Button, Chip, SegmentedControl, Stepper, Text, useSnackbar } from '@/components/ui';
+import { addLeftover, consumePart, LEFTOVER_DAYS } from '@/db/inventoryRepo';
 import { updateMeal } from '@/db/mealPlanRepo';
-import { getCategory } from '@/domain/categories';
-import { addDays } from '@/domain/dates';
 import { formatDuration } from '@/domain/inventory';
 import { formatNumber, formatQuantity, stepFor } from '@/domain/quantity';
 import type { CookProposal } from '@/domain/recipeEngine';
+import { useBoxes } from '@/features/boxes/useBoxes';
 
 export interface Cooked {
   title: string;
@@ -32,8 +31,9 @@ function Content({ cooked, onClose, onDone }: { cooked: Cooked; onClose: () => v
   const [edited, setEdited] = useState<Record<string, number>>({});
   const [portions, setPortions] = useState(0);
   const [place, setPlace] = useState<'frigo' | 'congelo'>('frigo');
-  const restes = getCategory('restes');
-  const days = place === 'frigo' ? restes.shelfDays : (restes.freezerDays ?? 60);
+  const [box, setBox] = useState<number | null>(null);
+  const { free } = useBoxes();
+  const days = LEFTOVER_DAYS[place];
   const value = (p: CookProposal) => edited[p.item.id] ?? p.remaining;
 
   const save = () => {
@@ -45,16 +45,7 @@ function Content({ cooked, onClose, onDone }: { cooked: Cooked; onClose: () => v
       undos.push(() => updateMeal(id, { done: false }));
     }
     if (portions > 0) {
-      const id = addItem({
-        name: `Restes : ${cooked.title}`,
-        category: 'restes',
-        quantity: portions,
-        unit: 'portion',
-        location: place,
-        dateType: place === 'frigo' ? 'DLC' : 'DDM',
-        expiresAt: addDays(new Date(), days),
-      });
-      undos.push(() => undoAdd([id]));
+      undos.push(addLeftover({ name: `Restes : ${cooked.title}`, portions, place, box }));
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     const parts = [
@@ -105,6 +96,14 @@ function Content({ cooked, onClose, onDone }: { cooked: Cooked; onClose: () => v
             onChange={setPlace}
             options={[{ value: 'frigo', label: 'Au frigo' }, { value: 'congelo', label: 'Au congélateur' }]}
           />
+        )}
+        {portions > 0 && free.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <Text variant="label" tone="secondary">Dans une boîte étiquetée ?</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+              {free.map((n) => <Chip key={n} label={`Boîte ${n}`} selected={box === n} onPress={() => setBox(box === n ? null : n)} />)}
+            </ScrollView>
+          </View>
         )}
         <Button size="lg" label="C’est noté" onPress={save} />
       </ScrollView>

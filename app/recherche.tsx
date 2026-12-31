@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { router } from 'expo-router';
 import { ChevronLeft, Search, ShoppingCart } from 'lucide-react-native';
 import { useMemo, useState } from 'react';

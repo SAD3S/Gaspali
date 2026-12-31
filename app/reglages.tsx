@@ -93,7 +93,7 @@ export default function Reglages() {
       <Card>
         <Row
           label="Photos Open Food Facts"
-          hint="Photos d’emballage par code-barres ou trouvées d’après le nom. Tes propres photos s’affichent toujours."
+          hint="Photos d’emballage, seulement quand le code-barres est connu. Tes propres photos s’affichent toujours."
           value={offPhotos}
           onChange={(v) => updateSettings({ offPhotos: v })}
         />

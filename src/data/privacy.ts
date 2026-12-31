@@ -4,7 +4,7 @@
  * `UPDATE_PRIVACY=1 npx jest __tests__/privacy.test.ts`).
  */
 
-export const PRIVACY_UPDATED = '25 novembre 2026';
+export const PRIVACY_UPDATED = '31 décembre 2026';
 
 export interface PrivacySection {
   title: string;
@@ -43,7 +43,7 @@ export function privacySections(contact: string | null): PrivacySection[] {
       title: 'Ce qui ne quitte jamais ton téléphone',
       bullets: true,
       items: [
-        'Les photos prises pour lire une date limite ou un ticket de caisse : le texte est lu sur le téléphone, la photo n’est ni envoyée ni conservée.',
+        'Les photos prises pour lire une date limite ou un ticket de caisse : le texte est lu sur le téléphone, la photo n’est ni envoyée ni conservée. Pendant la « ronde des dates », les images sont lues puis effacées aussitôt.',
         'La caméra : utilisée seulement pendant un scan.',
         'Les rappels : programmés sur le téléphone, sans serveur de notifications.',
       ],

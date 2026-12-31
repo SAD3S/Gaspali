@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { ArrowLeftRight, BookOpen, Check, ChevronLeft, ChevronRight, Lightbulb, Move, NotebookPen, Plus, RefreshCw, ShoppingBasket, Trash2, X } from 'lucide-react-native';

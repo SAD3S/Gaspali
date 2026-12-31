@@ -1,11 +1,12 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { isOffImage } from '@/domain/productImage';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AlertTriangle, CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, Hand, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
+import { AlertTriangle, CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, Hand, Package, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, Field, FreshnessBadge, ProductAvatar, showDialog, Text, useSnackbar } from '@/components/ui';
+import { EmptyState } from '@/components/brand/EmptyState';
 import { consumePart, markOpened, moveTo, setClaim, unmarkOpened, updateItem } from '@/db/inventoryRepo';
 import { updateProductDetails } from '@/db/productsRepo';
 import { addShopping, removeShopping, shoppingQuery } from '@/db/shoppingRepo';
@@ -14,6 +15,7 @@ import type { EventRow } from '@/db/schema';
 import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/domain/categories';
 import { formatLongDate, relativeDayLabel, daysBetween } from '@/domain/dates';
 import { assess, freshnessAdvice, isUnsafe } from '@/domain/freshness';
+import { boxOf } from '@/domain/boxes';
 import { claimOf } from '@/domain/claims';
 import { defaultExpiry, formatDuration, freezerExtension, normalizeText, thawPlan } from '@/domain/inventory';
 import { formatQuantity } from '@/domain/quantity';
@@ -21,6 +23,7 @@ import { roundForDisplay } from '@/domain/units';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
 import { ItemForm } from '@/features/inventory/ItemForm';
+import { useBoxes } from '@/features/boxes/useBoxes';
 import { useClaims } from '@/features/inventory/useClaims';
 import { useFinish } from '@/features/inventory/useFinish';
 import { itemWorth } from '@/domain/prices';
@@ -52,6 +55,7 @@ export default function Produit() {
   const history = useItemHistory(id);
   const authorName = useAuthorName();
   const claims = useClaims();
+  const box = useBoxes().boxOfItem.get(id);
   const reservation = useReservations().get(id);
   const { data: shopping } = useLiveQuery(shoppingQuery());
   const [partialOpen, setPartialOpen] = useState(false);
@@ -61,8 +65,9 @@ export default function Produit() {
   if (!item) {
     return (
       <SafeAreaView style={[styles.flex, { backgroundColor: colors.background, padding: 20 }]}>
-        <Text variant="body">Ce produit n’existe plus.</Text>
-        <Button label="Retour" variant="outline" onPress={() => router.back()} />
+        <EmptyState title="Ce produit n’est plus dans ton frigo" text="Il a été retiré, peut-être depuis un autre téléphone du foyer.">
+          <Button label="Retour" variant="outline" onPress={() => (router.canGoBack() ? router.back() : router.replace('/inventaire'))} />
+        </EmptyState>
       </SafeAreaView>
     );
   }
@@ -337,6 +342,16 @@ export default function Produit() {
           </Card>
         )}
 
+        {inStock && (item.category === 'restes' || box !== undefined) && (
+          <Pressable accessibilityRole="button" onPress={() => (box ? router.push({ pathname: '/boite/[n]', params: { n: String(box) } }) : router.push({ pathname: '/boites', params: { pour: item.id } }))}>
+            <Card style={styles.reserved}>
+              <Package size={20} color={colors.primaryText} />
+              <Text variant="body" style={styles.flex}>{box ? `Dans la boîte ${box}` : 'Mettre dans une boîte'}</Text>
+              <ChevronRight size={18} color={colors.textSecondary} />
+            </Card>
+          </Pressable>
+        )}
+
         <Button
           label={inShopping ? 'Déjà dans la liste de courses' : 'Ajouter aux courses'}
           variant="soft"
@@ -353,12 +368,12 @@ export default function Produit() {
 
         <Text variant="overline" tone="secondary" style={{ marginTop: 8 }}>Historique</Text>
         <Card style={{ paddingVertical: 6 }}>
-          {history.filter((e) => claimOf(e.detail) !== false).map((e, i) => {
+          {history.filter((e) => claimOf(e.detail) !== false && boxOf(e.detail) !== null).map((e, i) => {
             const days = daysBetween(new Date(), e.createdAt);
             return (
               <View key={e.id} style={[styles.histRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
                 <Text variant="body" style={styles.flex}>
-                  {claimOf(e.detail) ? 'Pris en charge' : EVENT_LABELS[e.type]}
+                  {claimOf(e.detail) ? 'Pris en charge' : boxOf(e.detail) ? `Boîte ${boxOf(e.detail)}` : EVENT_LABELS[e.type]}
                   {e.quantity != null && e.type !== 'ajout' ? ` · ${formatQuantity(e.quantity, e.unit ?? '')}` : ''}
                   {authorName(e.authorId) ? ` par ${authorName(e.authorId)}` : ''}
                 </Text>

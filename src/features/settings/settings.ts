@@ -29,8 +29,8 @@ export interface AppSettings {
   freezeDismissed: Record<string, string>;
   /** Prévenir quand quelqu'un du foyer modifie la liste de courses. */
   householdAlerts: boolean;
-  /** Accueil : section « Mon frigo en chiffres » dépliée. */
-  homeNumbersOpen: boolean;
+  /** Boîtes à restes étiquetées (0 : pas encore). */
+  boxCount: number;
   /** Dernier bilan mensuel vu (« 2026-11 ») : le rappel de l'accueil disparaît une fois ouvert. */
   recapSeen: string | null;
   /** Rayons dans l'ordre de son magasin (vide : ordre habituel). */
@@ -39,7 +39,7 @@ export interface AppSettings {
   swipeHintSeen: boolean;
   /** Explication des chiffres recalculés, montrée une fois. */
   numbersNotice: 'vu' | null;
-  /** Photos d'emballage d'Open Food Facts (par code-barres ou trouvées d'après le nom). Les photos prises soi-même restent toujours. */
+  /** Photos d'emballage d'Open Food Facts (code-barres connu). Les photos prises soi-même restent toujours. */
   offPhotos: boolean;
 }
 
@@ -60,7 +60,7 @@ const DEFAULTS: AppSettings = {
   planIdeas: true,
   freezeDismissed: {},
   householdAlerts: true,
-  homeNumbersOpen: false,
+  boxCount: 0,
   recapSeen: null,
   offPhotos: true,
 };

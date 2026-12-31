@@ -34,5 +34,5 @@ export function FreshnessBadge({ state, label, showDot = true }: Props) {
 
 const styles = StyleSheet.create({
   badge: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
-  text: { fontFamily: 'DMSans_700Bold' },
+  text: { fontFamily: 'DMSans_700Bold', fontVariant: ['tabular-nums'] },
 });

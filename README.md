@@ -18,7 +18,7 @@ npm run typecheck
 ## Données de démo
 
 En développement, « Paramètres › Charger des produits de démo » remplit l'inventaire, ajoute 5 mois d'historique
-(pour l'écran Statistiques) et met en cache le code-barres `3260000000012` (à saisir via « Saisir le code »
+(pour l'écran Progrès) et met en cache le code-barres `3260000000012` (à saisir via « Saisir le code »
 sur l'écran de scan).
 
 ## Tester sur téléphone

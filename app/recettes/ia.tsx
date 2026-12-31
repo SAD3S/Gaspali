@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { ChevronLeft, Sparkles } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Card, Chip, Field, Stepper, Text, useSnackbar } from '@/components/ui';
+import { Button, Card, Chip, Field, Stepper, Text, useSnackbar, RecipeSkeleton } from '@/components/ui';
 import { ALLERGEN_LABELS } from '@/data/allergens';
 import type { RecipeKind } from '@/data/recipes';
 import { saveRecipe } from '@/db/recipesRepo';
@@ -150,13 +150,14 @@ export default function RecetteIA() {
 
         {loading && (
           <Card style={styles.loading}>
-            <ActivityIndicator color={colors.primary} />
             <Text variant="body" tone="secondary" accessibilityLiveRegion="polite">Le chef réfléchit… (environ 30 secondes)</Text>
+            <RecipeSkeleton />
           </Card>
         )}
         {error && !loading && (
           <Card style={{ gap: 6, borderColor: colors.urgent }}>
             <Text variant="body" accessibilityLiveRegion="polite">{error}</Text>
+            <Text variant="label" tone="secondary">Rien n’est perdu : tes choix sont toujours là.</Text>
           </Card>
         )}
 

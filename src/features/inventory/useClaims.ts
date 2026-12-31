@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { useMemo } from 'react';
 import { claimsQuery } from '@/db/inventoryRepo';
 import { currentClaims } from '@/domain/claims';

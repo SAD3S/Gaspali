@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { useEffect, useMemo, useState } from 'react';
 import { lastPaidPrice } from '@/db/inventoryRepo';
 import { knownProductsQuery } from '@/db/productsRepo';

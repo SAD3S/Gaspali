@@ -53,7 +53,7 @@ const FORMULAS: Formula[] = [
     always: [['huile_olive', 1, 'c. à s.'], ['sel'], ['poivre']],
     steps: (has) => [
       has('riz', 'pates', 'semoule', 'quinoa', 'lentilles').length > 0 && `Fais cuire à part : ${list(has('riz', 'pates', 'semoule', 'quinoa', 'lentilles'))}.`,
-      `Coupe en petits morceaux : ${list([...has('oignon', 'echalote', 'ail'), ...has(...PAN_VEG)])}.`,
+      `Lave, épluche et coupe ce qui doit l’être : ${list([...has('oignon', 'echalote', 'ail'), ...has(...PAN_VEG)])}.`,
       has(...RAW_MEAT, 'crevettes').length > 0 && `Fais cuire à la poêle dans l’huile : ${list(has(...RAW_MEAT, 'crevettes'))}, jusqu’à ce que ce soit cuit à cœur. Réserve.`,
       'Dans la même poêle, fais revenir les légumes 10 à 15 min, les plus fermes d’abord.',
       'Remets tout ensemble 2 min, sale, poivre et goûte.',

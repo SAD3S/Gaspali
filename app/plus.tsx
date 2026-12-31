@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ChevronRight, Info, Salad, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react-native';
+import { ChevronRight, Info, Package, Salad, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { BackHeader, Button, Card, Screen, Text, useSnackbar } from '@/components/ui';
 import { seedDemo } from '@/db/inventoryRepo';
@@ -8,8 +8,9 @@ import { useMembers } from '@/features/account/hooks';
 import { useSyncStatus } from '@/sync/engine';
 import { useTheme } from '@/theme/ThemeProvider';
 
-const ENTRIES: { label: string; Icon: LucideIcon; href: '/reglages' | '/preferences' | '/confidentialite' | '/a-propos' }[] = [
+const ENTRIES: { label: string; Icon: LucideIcon; href: '/reglages' | '/preferences' | '/boites' | '/confidentialite' | '/a-propos' }[] = [
   { label: 'Préférences alimentaires et cuisine', Icon: Salad, href: '/preferences' },
+  { label: 'Boîtes à restes', Icon: Package, href: '/boites' },
   { label: 'Thème, rappels et ingrédients de base', Icon: Settings, href: '/reglages' },
   { label: 'Confidentialité et données', Icon: ShieldCheck, href: '/confidentialite' },
   { label: 'À propos', Icon: Info, href: '/a-propos' },
@@ -30,7 +31,7 @@ function AccountCard() {
         ? 'Crée ou rejoins un foyer'
         : [
             `${members.length || 1} membre${members.length > 1 ? 's' : ''}`,
-            sync.phase === 'offline' ? 'hors ligne' : sync.phase === 'error' ? 'erreur de synchro' : sync.pending ? `${sync.pending} en attente` : 'synchronisé',
+            sync.phase === 'offline' ? 'hors ligne, tout est gardé ici' : sync.phase === 'error' ? 'envoi en attente, tout est gardé ici' : sync.pending ? `${sync.pending} en attente` : 'synchronisé',
           ].join(' · ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${subtitle}`} onPress={() => router.push('/compte')}>

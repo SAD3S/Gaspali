@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import * as Haptics from 'expo-haptics';
 import { Check, Plus } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';

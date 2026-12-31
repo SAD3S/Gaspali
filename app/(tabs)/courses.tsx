@@ -1,6 +1,7 @@
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
+import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { Archive, ArrowUpDown, Check, ListChecks, Plus, ReceiptText, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
@@ -188,7 +189,7 @@ export default function Courses() {
                       {r.name}
                       {r.quantity != null ? <Text variant="label" tone="secondary">{r.unit ? `  ${formatQuantity(r.quantity, r.unit)}` : `  × ${formatQuantity(r.quantity, '')}`}</Text> : null}
                     </Text>
-                    {atHome.get(r.id) && <Text variant="label" tone="primary" numberOfLines={1}>Déjà à la maison : {atHome.get(r.id)!.replace(/^Tu as déjà : |^Tu en as déjà /, '')}</Text>}
+                    {atHome.get(r.id) && <Text variant="label" tone="primary" numberOfLines={2}>Déjà à la maison : {atHome.get(r.id)!.replace(/^Tu as déjà : |^Tu en as déjà /, '')}</Text>}
                   </View>
                 </Pressable>
                 {(prices.get(r.id)?.unit != null || (prices.get(r.id)?.candidates.length ?? 0) > 0) && (
@@ -228,7 +229,7 @@ export default function Courses() {
           <Text variant="title2" accessibilityRole="header">À ranger · {checkedCount}</Text>
           <Card style={{ paddingVertical: 4 }}>
             {bought.map((r, i) => (
-              <View key={r.id} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
+              <Animated.View key={r.id} entering={FadeIn.duration(180)} layout={LinearTransition.duration(180)} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: true }} accessibilityLabel={r.name} onPress={() => setChecked(r.id, false)} style={styles.check}>
                   <View style={[styles.box, { borderColor: colors.primary, backgroundColor: colors.primary }]}>
                     <Check size={16} color={colors.onPrimary} />
@@ -238,7 +239,7 @@ export default function Courses() {
                 <Pressable accessibilityRole="button" accessibilityLabel={`Ranger ${r.name}, choisir sa date et sa place`} onPress={() => setStoring(r)} style={styles.remove}>
                   <Archive size={18} color={colors.primaryText} />
                 </Pressable>
-              </View>
+              </Animated.View>
             ))}
           </Card>
           <Button size="lg" label="Tout ranger" onPress={storeAll} />

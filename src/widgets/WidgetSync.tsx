@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { shoppingQuery } from '@/db/shoppingRepo';

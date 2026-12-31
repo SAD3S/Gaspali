@@ -5,7 +5,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, Field, Stepper, Text, useSnackbar } from '@/components/ui';
 import { ALLERGEN_LABELS } from '@/data/allergens';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { addMeal } from '@/db/mealPlanRepo';
 import { createFolder, setFavorite, setInFolder } from '@/db/recipesRepo';
 import { EQUIPMENT_LABELS, recipeEquipment } from '@/domain/equipment';

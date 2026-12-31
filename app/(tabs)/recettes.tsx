@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { FolderPlus, Plus, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react-native';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { useLiveQuery } from '@/db/useLiveQuery';
 import { useEffect, useMemo, useState } from 'react';
 import { SectionList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -356,6 +356,16 @@ export default function Recettes() {
           <View style={styles.wrapRow}>
             {tags.map((t) => <Chip key={t} label={t} selected={tag === t} onPress={() => setTag(tag === t ? null : t)} />)}
           </View>
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => {
+              setFilters(false);
+              router.push('/preferences');
+            }}
+            style={styles.hidden}
+          >
+            <Text variant="label" tone="primary">Mon matériel et mes régimes</Text>
+          </Pressable>
           <Button size="lg" label={`Voir ${list.length} recette${list.length > 1 ? 's' : ''}`} onPress={() => setFilters(false)} />
           {active.length > 0 && (
             <Button
