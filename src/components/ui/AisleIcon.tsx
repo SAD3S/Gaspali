@@ -1,28 +1,7 @@
-import { Apple, Beef, Carrot, Croissant, CookingPot, Cookie, CupSoda, Egg, Fish, Milk, Package, Salad, Snowflake, Soup, UtensilsCrossed, Wheat, type LucideIcon } from 'lucide-react-native';
-import type { CategoryId } from '@/domain/categories';
+import { aisleArt } from '@/art/aisles';
+import { Art } from './Art';
 
-/** Une icône par rayon, au trait vert de Gaspalli : le même signe partout. */
-const ICONS: Record<CategoryId, LucideIcon> = {
-  viande: Beef,
-  poisson: Fish,
-  laitier: Milk,
-  fromage: Milk,
-  oeufs: Egg,
-  fruits: Apple,
-  legumes: Carrot,
-  boulangerie: Croissant,
-  traiteur: Salad,
-  restes: CookingPot,
-  surgeles: Snowflake,
-  epicerie_salee: Wheat,
-  epicerie_sucree: Cookie,
-  conserves: Soup,
-  boissons: CupSoda,
-  condiments: UtensilsCrossed,
-  autre: Package,
-};
-
-export function AisleIcon({ category, size = 24, color }: { category: string; size?: number; color: string }) {
-  const Icon = ICONS[category as CategoryId] ?? Package;
-  return <Icon size={size} color={color} strokeWidth={1.8} />;
+/** L'aliment dessiné d'un rayon, précisé par le nom du produit quand il est connu. */
+export function AisleIcon({ category, name, size = 24 }: { category: string; name?: string; size?: number }) {
+  return <Art shapes={aisleArt(category, name)} size={size} viewBox="0 0 48 48" />;
 }

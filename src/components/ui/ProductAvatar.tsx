@@ -21,7 +21,7 @@ interface Props {
   size?: number;
 }
 
-/** Photo certaine du produit, sinon l'icône de son rayon à sa couleur. L'état, lui, est dit par le badge. */
+/** Photo certaine du produit, sinon l'aliment dessiné de son rayon. L'état, lui, est dit par le badge. */
 export function ProductAvatar({ name, category, imageUri, size = 46 }: Props) {
   const { colors, scheme } = useTheme();
   const tone = category ? aislePalettes[scheme][aisleTone(category)] : null;
@@ -39,9 +39,9 @@ export function ProductAvatar({ name, category, imageUri, size = 46 }: Props) {
     );
   }
   return (
-    <View style={[styles.box, box, { backgroundColor: tone ? tone.bg : colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
+    <View style={[styles.box, box, { backgroundColor: tone ? tone : colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
       {category ? (
-        <AisleIcon category={category} size={size * 0.54} color={tone!.fg} />
+        <AisleIcon category={category} name={name} size={size * 0.78} />
       ) : (
         <Text variant="bodyStrong" color={colors.primaryText} style={{ fontFamily: 'BricolageGrotesque_700Bold', fontSize: size * 0.4 }}>{initialsOf(name)}</Text>
       )}

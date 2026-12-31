@@ -72,6 +72,7 @@ Principes à garder :
 | Nouveautés | Fichiers |
 |---|---|
 | Couleurs des deux thèmes, teintes de rayon | `src/theme/tokens.ts` (contrastes vérifiés par `__tests__/theme.test.ts`) |
+| Dessins (papier découpé, sans contour, deux tons, lumière en haut à gauche) | `src/art/*.ts` (formes pures), affichées par `src/components/ui/Art.tsx` ; `artSvg` pour les widgets |
 | Pommier du mois | `src/domain/tree.ts`, `src/features/progress/{AppleTree,GrowthLine}.tsx` (calculé depuis l'historique, rien de stocké) |
 | État du frigo, tri | `src/domain/situation.ts`, `app/tri.tsx`, `src/features/inventory/useFinish.tsx` |
 | Ronde des dates, durées apprises | `app/verifier.tsx`, `src/features/scan/useDateReader.ts`, `src/domain/learnedShelf.ts` |

@@ -1,7 +1,7 @@
 import { FlexWidget, ListWidget, SvgWidget, TextWidget } from 'react-native-android-widget';
 import type { HexColor } from 'react-native-android-widget';
-import { pepinSvg } from '@/components/brand/pepinSvg';
-import type { PepinMood } from '@/components/brand/Pepin';
+import { PEPIN_VIEW, pepinShapes, type PepinMood } from '@/art/pepin';
+import { artSvg } from '@/art/shapes';
 import { palettes } from '@/theme/tokens';
 import { toSortCount, urgentRows, type WidgetSnapshot } from './snapshot';
 
@@ -11,10 +11,7 @@ export const SHOPPING_WIDGET = 'ListeDeCourses';
 
 type Mode = 'light' | 'dark';
 const hex = (c: string) => c as HexColor;
-const pepin = (mode: Mode, mood: PepinMood) => {
-  const c = palettes[mode];
-  return pepinSvg(mood, { primary: c.primary, soft: c.primarySoft, ink: c.text });
-};
+const pepin = (mode: Mode, mood: PepinMood) => artSvg(pepinShapes(mood, palettes[mode].primary), PEPIN_VIEW);
 
 function Frame({ mode, title, subtitle, uri, mood, children }: { mode: Mode; title: string; subtitle: string; uri: string; mood: PepinMood; children: React.ReactNode }) {
   const c = palettes[mode];

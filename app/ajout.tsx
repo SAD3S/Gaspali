@@ -169,7 +169,7 @@ export default function Ajout() {
               return (
                 <View key={c.id} style={styles.aisle}>
                   <View style={styles.aisleHead}>
-                    <AisleIcon category={c.id} size={20} color={colors.primary} />
+                    <AisleIcon category={c.id} size={26} />
                     <Text variant="bodyStrong" accessibilityRole="header">{c.label}</Text>
                   </View>
                   <View style={styles.grid}>

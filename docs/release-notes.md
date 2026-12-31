@@ -11,7 +11,8 @@
 **Un nouveau visage, clair et sombre**
 - Accueil : la première carte prend la couleur de la situation, avec Pépin et un seul gros bouton.
 - Chaque rayon a sa couleur, des légumes au poisson. L'urgence garde ses couleurs à elle.
-- **Ton arbre du mois** : il pousse avec chaque produit fini et porte une pomme par produit sauvé de justesse.
+- Tous les dessins sont refaits en papier découpé : Pépin, les aliments, les assiettes, les médailles.
+- **Ton arbre du mois** : une feuille par produit fini, une pomme par produit sauvé de justesse.
   Rien ne le fait rétrécir. Les mois passés restent dans ton verger, dans Progrès.
 - Ta semaine en sept points : trois jours suffisent.
 

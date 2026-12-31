@@ -1,5 +1,5 @@
 /**
- * Le pommier du mois : il pousse avec les produits finis et porte une pomme par produit sauvé de
+ * Le pommier du mois : il porte une feuille par produit fini et une pomme par produit sauvé de
  * justesse. Rien ne le fait rétrécir ; le mois suivant, on en plante un autre et l'ancien reste au
  * verger. Tout vient de l'historique : le même arbre sur les téléphones du foyer.
  */
@@ -11,6 +11,8 @@ export const TREE_STAGES = [
   { at: 25, name: 'un grand pommier' },
 ] as const;
 
+/** Au-delà, l'arbre est plein : il ne porte pas plus de feuilles. */
+export const MAX_LEAVES = 43;
 export const MAX_APPLES = 12;
 
 export type TreeStage = 0 | 1 | 2 | 3 | 4;
@@ -18,6 +20,8 @@ export type TreeStage = 0 | 1 | 2 | 3 | 4;
 export interface Tree {
   stage: TreeStage;
   name: string;
+  /** Feuilles dessinées : une par produit fini. */
+  leaves: number;
   /** Pommes dessinées. */
   apples: number;
   /** Avancée vers l'étape suivante (1 : arbre adulte). */
@@ -36,6 +40,7 @@ export function treeOf(grown: number, rescued: number): Tree {
   return {
     stage: stage as TreeStage,
     name: here.name,
+    leaves: Math.min(MAX_LEAVES, Math.floor(grown)),
     // Une graine ou une pousse ne porte pas de fruits : ils apparaissent avec l'arbuste.
     apples: stage < 2 ? 0 : Math.min(MAX_APPLES, Math.floor(rescued)),
     progress: next ? Math.max(0, (grown - here.at) / (next.at - here.at)) : 1,

@@ -9,7 +9,7 @@ import { getCategory } from '@/domain/categories';
 import { formatCount, GRACE_DAYS, rateMissingReason, RESCUE_DAYS, WASTE_CAUSES } from '@/domain/progress';
 import { treeOf } from '@/domain/tree';
 import { formatEuros } from '@/domain/stats';
-import { BadgeMedal, TIER_COLORS, TIER_LABELS } from '@/features/achievements/BadgeMedal';
+import { BadgeMedal, TIER_LABELS } from '@/features/achievements/BadgeMedal';
 import { useAuthorName, useMembers } from '@/features/account/hooks';
 import { useProgress } from '@/features/achievements/hooks';
 import { Progress } from '@/features/achievements/Progress';
@@ -78,7 +78,7 @@ export default function Progres() {
           {!isCurrent ? `Ton arbre de ${m.long}.` : tree.next ? `Encore ${tree.next.missing} produit${tree.next.missing > 1 ? 's' : ''} fini${tree.next.missing > 1 ? 's' : ''} pour ${tree.next.name}.` : 'Il a fini de grandir. Un autre sera planté le mois prochain.'}
         </Text>
         {isCurrent && tree.next && <View style={styles.treeBar}><Progress value={tree.progress} track={colors.surface} /></View>}
-        <Text variant="label" tone="primary" style={styles.center}>Une pomme par produit sauvé de justesse. Rien ne le fait rétrécir.</Text>
+        <Text variant="label" tone="primary" style={styles.center}>Une feuille par produit fini, une pomme par produit sauvé de justesse. Rien ne tombe jamais.</Text>
       </View>
 
       <Card style={{ gap: 14 }}>
@@ -213,7 +213,7 @@ export default function Progres() {
           <View style={{ gap: 12, alignItems: 'center' }}>
             <BadgeMedal icon={open.icon} tier={open.tier} unlocked={open.unlocked} size={96} />
             <Text variant="title2" style={styles.center}>{open.title}</Text>
-            <Text variant="label" style={[styles.bold, { color: TIER_COLORS[open.tier] }]}>{TIER_LABELS[open.tier]}</Text>
+            <Text variant="label" tone="secondary" style={styles.bold}>{TIER_LABELS[open.tier]}</Text>
             <Text variant="body" tone="secondary" style={styles.center}>{open.description}</Text>
             {open.unlocked ? (
               <Text variant="bodyStrong" tone="primary">Débloqué !</Text>

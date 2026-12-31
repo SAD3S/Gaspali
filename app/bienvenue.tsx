@@ -131,7 +131,7 @@ export default function Bienvenue() {
                       onPress={() => toggle(x.name)}
                       style={[styles.tile, { backgroundColor: on ? colors.primarySoft : colors.surface, borderColor: on ? colors.primary : colors.border }]}
                     >
-                      <AisleIcon category={x.category} size={28} color={on ? colors.primaryText : colors.textSecondary} />
+                      <AisleIcon category={x.category} size={40} />
                       <Text variant="label" color={on ? colors.primaryText : colors.text} style={styles.center} numberOfLines={2}>{x.name}</Text>
                       {on && <View style={[styles.tick, { backgroundColor: colors.primary }]}><Check size={12} color={colors.onPrimary} strokeWidth={3} /></View>}
                     </Pressable>

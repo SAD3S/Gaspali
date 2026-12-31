@@ -1,4 +1,4 @@
-import { aislePalettes, freshnessPalettes, palettes } from '@/theme/tokens';
+import { freshnessPalettes, palettes } from '@/theme/tokens';
 
 /** Rapport de contraste WCAG 2. */
 function contrast(a: string, b: string): number {
@@ -24,9 +24,6 @@ describe.each(['light', 'dark'] as const)('thème %s', (scheme) => {
       ['vert / pastille verte', c.primaryText, c.primarySoft],
     ];
     for (const [name, fg, bg] of pairs) expect([name, contrast(fg, bg) >= 4.5]).toEqual([name, true]);
-  });
-  it('icônes de rayon lisibles', () => {
-    for (const [tone, a] of Object.entries(aislePalettes[scheme])) expect([tone, contrast(a.fg, a.bg) >= 4.5]).toEqual([tone, true]);
   });
   it('carte d’état : le texte reste lisible sur la couleur de la situation', () => {
     for (const [state, f] of Object.entries(freshnessPalettes[scheme])) expect([state, contrast(c.text, f.bg) >= 7]).toEqual([state, true]);

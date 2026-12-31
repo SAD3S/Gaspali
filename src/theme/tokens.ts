@@ -98,31 +98,31 @@ export const freshnessPalettes: Record<ColorScheme, Record<FreshnessState, Fresh
 };
 
 /**
- * Couleur du rayon, pour retrouver un produit d'un coup d'œil. Aucune n'est orange vif ni rouge :
+ * Fond du dessin de chaque rayon, pour retrouver un produit d'un coup d'œil. Aucune n'est orange vif ni rouge :
  * ces teintes disent l'urgence, toujours avec un libellé.
  */
 export type AisleTone = 'vert' | 'framboise' | 'prune' | 'bleu' | 'ciel' | 'ble' | 'menthe' | 'gris';
 
-export const aislePalettes: Record<ColorScheme, Record<AisleTone, { bg: string; fg: string }>> = {
+export const aislePalettes: Record<ColorScheme, Record<AisleTone, string>> = {
   light: {
-    vert: { bg: '#DDF1C9', fg: '#3F7413' },
-    framboise: { bg: '#FBDCEB', fg: '#A92968' },
-    prune: { bg: '#F1DDE6', fg: '#83405C' },
-    bleu: { bg: '#D3E5FB', fg: '#1F5C9E' },
-    ciel: { bg: '#D6EFF5', fg: '#186A7E' },
-    ble: { bg: '#F3E6CB', fg: '#7A5716' },
-    menthe: { bg: '#CDEFE3', fg: '#0F6B50' },
-    gris: { bg: '#E4E8E4', fg: '#4F6056' },
+    vert: '#DDF1C9',
+    framboise: '#FBDCEB',
+    prune: '#F1DDE6',
+    bleu: '#D3E5FB',
+    ciel: '#D6EFF5',
+    ble: '#F3E6CB',
+    menthe: '#CDEFE3',
+    gris: '#E4E8E4',
   },
   dark: {
-    vert: { bg: '#2A3B1A', fg: '#A9DB74' },
-    framboise: { bg: '#45203A', fg: '#F597C8' },
-    prune: { bg: '#412A35', fg: '#E3A6BE' },
-    bleu: { bg: '#1D314A', fg: '#8FC1F7' },
-    ciel: { bg: '#173842', fg: '#84D3E6' },
-    ble: { bg: '#3D321E', fg: '#E3C583' },
-    menthe: { bg: '#143A31', fg: '#7FDDBF' },
-    gris: { bg: '#303033', fg: '#B5B5BA' },
+    vert: '#2A3B1A',
+    framboise: '#45203A',
+    prune: '#412A35',
+    bleu: '#1D314A',
+    ciel: '#173842',
+    ble: '#3D321E',
+    menthe: '#143A31',
+    gris: '#303033',
   },
 };
 

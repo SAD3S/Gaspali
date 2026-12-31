@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
+import { dishShapes, type Cut } from '@/art/dish';
+import { Art } from '@/components/ui/Art';
 import { INGREDIENTS_BY_ID } from '@/data/ingredients';
 import type { CategoryId } from '@/domain/categories';
 import { ingredientOf, type Recipe } from '@/domain/recipeEngine';
@@ -22,6 +23,10 @@ const COLORS: Record<string, string> = {
 const BY_CATEGORY: Partial<Record<CategoryId, string>> = { viande: '#B56549', poisson: '#F2B49B', legumes: '#6DAF4E', fruits: '#F08A3C', fromage: '#F5D67E', laitier: '#F8F1E2', boulangerie: '#DDAE6E' };
 /** Invisibles dans l'assiette. */
 const HIDDEN = new Set(['sel', 'poivre', 'huile', 'huile_olive', 'eau', 'vinaigre', 'farine', 'sucre', 'beurre', 'levure', 'bouillon', 'sucre_vanille', 'herbes_provence', 'sauce_soja', 'moutarde', 'vin_blanc', 'cumin', 'miel']);
+/** Façon de couper : c'est elle qui rend un plat reconnaissable. */
+const LEAFY = new Set(['epinards', 'salade', 'persil', 'basilic', 'coriandre', 'menthe', 'herbes', 'haricots_verts', 'poireau']);
+const ROUND = new Set(['tomate', 'carotte', 'courgette', 'concombre', 'oeufs', 'chorizo', 'saucisse', 'oignon', 'echalote', 'orange', 'citron', 'kiwi', 'banane', 'aubergine', 'olives', 'pomme_de_terre', 'chevre']);
+const GRAINS = new Set(['riz', 'semoule', 'quinoa', 'lentilles', 'pois_chiches', 'petits_pois', 'mais', 'haricots_rouges', 'flocons_avoine']);
 const LIQUID = new Set(['creme', 'lait', 'lait_coco', 'yaourt', 'mascarpone']);
 
 function hash(s: string): number {
@@ -39,47 +44,23 @@ function blend(colors: string[]): string {
 /** Une assiette dessinée avec les couleurs des ingrédients de la recette : toujours fidèle, jamais une fausse photo. */
 export const DishArt = memo(function DishArt({ recipe, width, height, rounded }: { recipe: Recipe; width: number | '100%'; height: number; rounded: number }) {
   const { colors } = useTheme();
-  const found = recipe.ingredients
-    .map((ri) => ingredientOf(ri))
-    .filter((x): x is NonNullable<typeof x> => !!x && !HIDDEN.has(x.id));
-  const solids = [...new Set(found.filter((x) => !LIQUID.has(x.id)).map((x) => x.id))].slice(0, 5);
-  const of = (id: string) => COLORS[id] ?? BY_CATEGORY[INGREDIENTS_BY_ID[id]!.category] ?? '#CDBB9A';
-  const tones = solids.length ? solids.map(of) : ['#E3C07A', '#6DAF4E'];
-  const seed = hash(recipe.id);
-  const bowl = recipe.kind === 'soupe';
-  const cake = recipe.kind === 'dessert' || recipe.kind === 'gouter';
-  const base = blend(tones);
-  const count = bowl ? 6 : 15;
+  const tones = useMemo<{ color: string; cut: Cut }[]>(() => {
+    const found = recipe.ingredients.map((ri) => ingredientOf(ri)).filter((x): x is NonNullable<typeof x> => !!x && !HIDDEN.has(x.id) && !LIQUID.has(x.id));
+    const solids = [...new Set(found.map((x) => x.id))].slice(0, 5);
+    if (!solids.length) return [{ color: '#E3C07A', cut: 'morceau' }, { color: '#6DAF4E', cut: 'feuille' }];
+    return solids.map((id) => ({
+      color: COLORS[id] ?? BY_CATEGORY[INGREDIENTS_BY_ID[id]!.category] ?? '#CDBB9A',
+      cut: LEAFY.has(id) ? 'feuille' : ROUND.has(id) ? 'rondelle' : GRAINS.has(id) ? 'grain' : 'morceau',
+    }));
+  }, [recipe]);
+  const shapes = useMemo(() => {
+    const kind = recipe.kind === 'soupe' ? 'soupe' : recipe.kind === 'dessert' || recipe.kind === 'gouter' ? 'gateau' : 'assiette';
+    return dishShapes({ kind, tones, base: blend(tones.map((t) => t.color)), seed: hash(recipe.id) });
+  }, [recipe, tones]);
 
   return (
     <View style={[styles.box, { width, height, borderRadius: rounded, backgroundColor: colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
-      <Svg width={height} height={height} viewBox="0 0 100 100">
-        <Circle cx={50} cy={52} r={41} fill="#000000" opacity={0.18} />
-        <Circle cx={50} cy={50} r={41} fill="#F4EFE6" />
-        <Circle cx={50} cy={50} r={bowl ? 36 : 33} fill={bowl || cake ? base : '#E9E1D3'} />
-        {cake ? (
-          <>
-            <Circle cx={50} cy={50} r={25} fill={blend([base, '#FFFFFF'])} opacity={0.5} />
-            <Path d="M50 50 L50 17 A33 33 0 0 1 79 34 Z" fill="#E9E1D3" />
-          </>
-        ) : null}
-        {Array.from({ length: count }, (_, i) => {
-          // Spirale régulière : des morceaux répartis, sans hasard d'un affichage à l'autre.
-          const angle = i * 2.4 + (seed % 7);
-          const r = (bowl ? 24 : cake ? 26 : 27) * Math.sqrt((i + 0.6) / count);
-          const x = 50 + r * Math.cos(angle);
-          const y = 50 + r * Math.sin(angle);
-          const tone = tones[i % tones.length]!;
-          if (cake && x > 50 && y < 40) return null;
-          const turn = `rotate(${(angle * 57) % 180} ${x} ${y})`;
-          const shape = (seed + (i % tones.length)) % 3;
-          if (cake) return <Circle key={i} cx={x} cy={y} r={2.6} fill={tone} />;
-          if (shape === 0) return <Circle key={i} cx={x} cy={y} r={7} fill={tone} stroke="#00000018" strokeWidth={0.8} />;
-          if (shape === 1) return <Rect key={i} x={x - 6} y={y - 5} width={12} height={10} rx={3} fill={tone} stroke="#00000018" strokeWidth={0.8} transform={turn} />;
-          return <Ellipse key={i} cx={x} cy={y} rx={9} ry={4.6} fill={tone} stroke="#00000018" strokeWidth={0.8} transform={turn} />;
-        })}
-        {bowl && <Path d="M34 44 q8 -8 16 0 t16 0" stroke="#FFFFFF" strokeWidth={2.4} fill="none" opacity={0.75} strokeLinecap="round" />}
-      </Svg>
+      <Art shapes={shapes} size={height} viewBox="3 3 94 94" />
     </View>
   );
 });
