@@ -38,7 +38,9 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
         }}
         style={styles.tab}
       >
-        <tab.Icon size={24} color={color} strokeWidth={focused ? 2.2 : 1.8} />
+        <View style={[styles.pill, focused && { backgroundColor: colors.primarySoft }]}>
+          <tab.Icon size={24} color={color} strokeWidth={focused ? 2.2 : 1.8} />
+        </View>
         <Text variant="label" color={color} style={[styles.tabLabel, focused && { fontFamily: 'DMSans_700Bold' }]} maxFontSizeMultiplier={1.2}>
           {tab.label}
         </Text>
@@ -68,7 +70,8 @@ export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 8 },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 48 },
+  pill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 48 },
   tabLabel: { fontSize: 12 },
   scanSlot: { flex: 1, alignItems: 'center' },
   scan: {

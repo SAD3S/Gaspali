@@ -37,7 +37,7 @@ export function Button({ label, onPress, variant = 'primary', icon, size = 'md',
       onPress={onPress}
       style={({ pressed }) => [
         styles.base,
-        { backgroundColor: v.bg, borderColor: v.border, minHeight: size === 'lg' ? 56 : 52, opacity: disabled ? 0.5 : pressed ? 0.85 : 1 },
+        { backgroundColor: v.bg, borderColor: v.border, minHeight: size === 'lg' ? 60 : 52, opacity: disabled ? 0.5 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
         style,
       ]}
     >

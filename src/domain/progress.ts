@@ -78,6 +78,8 @@ export interface Act {
   rescued: boolean;
   cause: WasteCause | null;
   category: string;
+  /** Produit à risque au moment du geste : noté, jamais récompensé. */
+  risk: boolean;
   /** Membre du foyer. */
   by: string | null;
 }
@@ -108,6 +110,7 @@ export function toActs(events: ProgressEvent[]): Act[] {
       rescued: !old && (kind === 'mange' || kind === 'congele') && !!facts.sure && !facts.risk && left !== null && left >= 0 && left <= RESCUE_DAYS,
       cause: facts.cause ?? null,
       category: e.category,
+      risk: !!facts.risk,
       by: e.authorId ?? null,
     });
   }
@@ -142,6 +145,8 @@ export const MIN_COVERAGE = 0.8;
 export interface PeriodProgress {
   /** En produits (les parts s'additionnent). */
   eaten: number;
+  /** Mangés sans risque : ce qui fait pousser l'arbre du mois. */
+  grown: number;
   wasted: number;
   /** Produits dépassés de la période, encore à trier. */
   pending: number;
@@ -185,6 +190,7 @@ export function periodProgress(acts: Act[], overdue: Overdue[], from: Date, to: 
   }
   return {
     eaten: round(eaten),
+    grown: round(sum(eatenActs.filter((a) => !a.risk), 'amount')),
     wasted: round(wasted),
     pending: pendingList.length,
     rate: enough ? Math.round((eaten / (finished + late)) * 100) : null,

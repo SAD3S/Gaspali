@@ -64,7 +64,7 @@ function logEvent(r: InventoryRow, type: EventType, quantity: number | null, det
 }
 
 /** Part du produit acheté que représente `quantity` (1 yaourt sur les 4 du départ : 0,25). */
-function fractionOf(r: InventoryRow, quantity: number): number {
+export function fractionOf(r: InventoryRow, quantity: number): number {
   const added = db
     .select({ quantity: events.quantity, unit: events.unit })
     .from(events)

@@ -32,7 +32,7 @@ export function RecipeCard({ suggestion, recipe, favorite, onPress, shopping, bi
   const saves = saved.length ? `Sauve ${saved.join(', ').toLowerCase()}` : null;
   const missing = suggestion && shopping && !big ? missingIngredients(suggestion, recipe.servings) : [];
   return (
-    <View style={[styles.card, !big && styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View style={[styles.card, !big && styles.row, { backgroundColor: colors.surface, borderColor: colors.surface }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${recipe.title}, ${recipe.minutes} minutes${saves ? `, ${saves}` : ''}${favorite ? ', favori' : ''}`}

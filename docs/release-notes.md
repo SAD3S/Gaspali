@@ -8,6 +8,13 @@
 
 ## Nouveautés à tester
 
+**Un nouveau visage, clair et sombre**
+- Accueil : la première carte prend la couleur de la situation, avec Pépin et un seul gros bouton.
+- Chaque rayon a sa couleur, des légumes au poisson. L'urgence garde ses couleurs à elle.
+- **Ton arbre du mois** : il pousse avec chaque produit fini et porte une pomme par produit sauvé de justesse.
+  Rien ne le fait rétrécir. Les mois passés restent dans ton verger, dans Progrès.
+- Ta semaine en sept points : trois jours suffisent.
+
 **Des dates auxquelles on peut se fier**
 - Un produit dont la date limite est passée n'est plus jamais proposé à manger, ni en recette ni en rappel.
 - Une date devinée est toujours marquée « ≈ ». **Ronde des dates** : après un scan, un ticket ou les courses, montre

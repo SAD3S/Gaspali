@@ -3,6 +3,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import { chooseImage, isOffImage } from '@/domain/productImage';
 import { useSettings } from '@/features/settings/settings';
 import { useTheme } from '@/theme/ThemeProvider';
+import { aislePalettes, aisleTone } from '@/theme/tokens';
 import { AisleIcon } from './AisleIcon';
 import { Text } from './Text';
 
@@ -20,9 +21,10 @@ interface Props {
   size?: number;
 }
 
-/** Photo certaine du produit, sinon l'icône de son rayon. Toujours neutre : l'état est dit par le badge. */
+/** Photo certaine du produit, sinon l'icône de son rayon à sa couleur. L'état, lui, est dit par le badge. */
 export function ProductAvatar({ name, category, imageUri, size = 46 }: Props) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
+  const tone = category ? aislePalettes[scheme][aisleTone(category)] : null;
   const box = { width: size, height: size, borderRadius: size * 0.3 };
   const { offPhotos } = useSettings();
   // Photos qui n'ont pas pu s'afficher (prise sur l'autre téléphone du foyer, supprimée…).
@@ -37,9 +39,9 @@ export function ProductAvatar({ name, category, imageUri, size = 46 }: Props) {
     );
   }
   return (
-    <View style={[styles.box, box, { backgroundColor: category ? colors.surface2 : colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
+    <View style={[styles.box, box, { backgroundColor: tone ? tone.bg : colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
       {category ? (
-        <AisleIcon category={category} size={size * 0.54} color={colors.primary} />
+        <AisleIcon category={category} size={size * 0.54} color={tone!.fg} />
       ) : (
         <Text variant="bodyStrong" color={colors.primaryText} style={{ fontFamily: 'BricolageGrotesque_700Bold', fontSize: size * 0.4 }}>{initialsOf(name)}</Text>
       )}

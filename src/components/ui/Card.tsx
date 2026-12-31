@@ -17,7 +17,8 @@ export function Card({ children, tone = 'surface', style }: Props) {
       style={[
         {
           backgroundColor: isPrimary ? colors.primary : colors.surface,
-          borderColor: isPrimary ? colors.primary : colors.border,
+          // Pas de trait : la carte se détache par sa teinte. Les contours restent aux champs et aux choix.
+          borderColor: 'transparent',
           borderWidth: 1,
           borderRadius: radius.card,
           padding: 18,

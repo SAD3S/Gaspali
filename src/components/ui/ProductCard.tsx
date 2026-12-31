@@ -41,7 +41,7 @@ export function ProductCard({ name, subtitle, state, badgeLabel, category, image
       delayLongPress={450}
       style={({ pressed }) => [
         styles.row,
-        isCard && { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: radius.tile, padding: 12 },
+        isCard && { backgroundColor: colors.surface, borderColor: 'transparent', borderWidth: 1, borderRadius: radius.tile, padding: 12 },
         !isCard && { paddingVertical: 6 },
         rightInset > 0 && { paddingRight: 12 + rightInset },
         selected && { borderColor: colors.primary, backgroundColor: colors.primarySoft },
@@ -50,7 +50,7 @@ export function ProductCard({ name, subtitle, state, badgeLabel, category, image
     >
       <ProductAvatar name={name} category={category} imageUri={imageUri} />
       <View style={styles.texts}>
-        <Text variant="bodyStrong" numberOfLines={1}>{name}</Text>
+        <Text variant="bodyStrong" numberOfLines={isCard ? 1 : 2}>{name}</Text>
         {stacked ? (
           <View style={styles.meta}>
             <FreshnessBadge state={state} label={badgeLabel} showDot={showDot ?? isCard} />

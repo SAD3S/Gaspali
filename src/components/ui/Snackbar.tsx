@@ -14,6 +14,7 @@ interface Snack {
   undo?: () => void;
   placement: Placement;
   choices?: SnackChoice[];
+  extra?: ReactNode;
 }
 
 /** Réponse facultative proposée sous le message (« Oublié », « Trop acheté »…). */
@@ -27,7 +28,7 @@ interface SnackApi {
    * Affiche un message quelques secondes, avec « Annuler » si `undo` est fourni.
    * `top` : pour les écrans dont le bas est occupé (feuille de scan).
    */
-  show: (message: string, undo?: () => void, placement?: Placement, choices?: SnackChoice[]) => void;
+  show: (message: string, undo?: () => void, placement?: Placement, choices?: SnackChoice[], /** Sous le message : ce que le geste vient de faire avancer. */ extra?: ReactNode) => void;
 }
 
 const SnackContext = createContext<SnackApi>({ show: () => {} });
@@ -41,9 +42,9 @@ export function SnackbarProvider({ children, bottomOffset = 110 }: { children: R
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const insets = useSafeAreaInsets();
-  const show = useCallback((message: string, undo?: () => void, placement: Placement = 'bottom', choices?: SnackChoice[]) => {
+  const show = useCallback((message: string, undo?: () => void, placement: Placement = 'bottom', choices?: SnackChoice[], extra?: ReactNode) => {
     if (timer.current) clearTimeout(timer.current);
-    setSnack({ id: Date.now(), message, undo, placement, choices });
+    setSnack({ id: Date.now(), message, undo, placement, choices, extra });
     AccessibilityInfo.announceForAccessibility(message);
     timer.current = setTimeout(() => setSnack(null), choices ? DURATION_CHOICES : DURATION);
   }, []);
@@ -82,6 +83,7 @@ export function SnackbarProvider({ children, bottomOffset = 110 }: { children: R
               </Pressable>
             )}
           </View>
+          {snack.extra}
           {snack.choices && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.choices} keyboardShouldPersistTaps="handled">
               {snack.choices.map((c) => (

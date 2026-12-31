@@ -45,6 +45,8 @@ export interface Regularity {
   best: number;
   /** Jours avec un geste cette semaine. */
   daysThisWeek: number;
+  /** Lundi à dimanche : un geste noté ce jour-là. */
+  week: boolean[];
   /** Une semaine manquée récente a été pardonnée. */
   joker: boolean;
   started: boolean;
@@ -57,7 +59,7 @@ export function weeklyRegularity(acts: Act[], now: Date = new Date()): Regularit
     if (!weeks.has(k)) weeks.set(k, new Set());
     weeks.get(k)!.add(startOfDay(a.at).getTime());
   }
-  if (!weeks.size) return { current: 0, best: 0, daysThisWeek: 0, joker: false, started: false };
+  if (!weeks.size) return { current: 0, best: 0, daysThisWeek: 0, week: Array<boolean>(7).fill(false), joker: false, started: false };
   const thisWeek = startOfWeek(now);
   const days = (d: Date) => weeks.get(d.getTime())?.size ?? 0;
   let current = 0;
@@ -80,7 +82,7 @@ export function weeklyRegularity(acts: Act[], now: Date = new Date()): Regularit
     if (ok) sinceJoker++;
     best = Math.max(best, current);
   }
-  return { current, best, daysThisWeek: days(thisWeek), joker: joker && current > 0 && sinceJoker < JOKER_EVERY, started: true };
+  return { current, best, daysThisWeek: days(thisWeek), week: Array.from({ length: 7 }, (_, i) => !!weeks.get(thisWeek.getTime())?.has(addDays(thisWeek, i).getTime())), joker: joker && current > 0 && sinceJoker < JOKER_EVERY, started: true };
 }
 
 // ─── Défi de la semaine ──────────────────────────────────────────────────────

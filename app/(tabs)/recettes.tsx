@@ -213,7 +213,7 @@ export default function Recettes() {
                   accessibilityRole="button"
                   accessibilityLabel={`${f.recipe.title}, ${f.recipe.minutes} minutes`}
                   onPress={() => openRecipe(f.recipe.id)}
-                  style={({ pressed }) => [styles.formula, { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.85 : 1 }]}
+                  style={({ pressed }) => [styles.formula, { backgroundColor: colors.surface, borderColor: colors.surface, opacity: pressed ? 0.85 : 1 }]}
                 >
                   <RecipeVisual recipe={f.recipe} size="100%" height={96} rounded={14} />
                   <Text variant="bodyStrong" numberOfLines={2} style={styles.formulaTitle}>{f.recipe.title}</Text>

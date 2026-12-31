@@ -1,0 +1,44 @@
+/**
+ * Le pommier du mois : il pousse avec les produits finis et porte une pomme par produit sauvé de
+ * justesse. Rien ne le fait rétrécir ; le mois suivant, on en plante un autre et l'ancien reste au
+ * verger. Tout vient de l'historique : le même arbre sur les téléphones du foyer.
+ */
+export const TREE_STAGES = [
+  { at: 0, name: 'une graine' },
+  { at: 1, name: 'une pousse' },
+  { at: 5, name: 'un arbuste' },
+  { at: 12, name: 'un jeune pommier' },
+  { at: 25, name: 'un grand pommier' },
+] as const;
+
+export const MAX_APPLES = 12;
+
+export type TreeStage = 0 | 1 | 2 | 3 | 4;
+
+export interface Tree {
+  stage: TreeStage;
+  name: string;
+  /** Pommes dessinées. */
+  apples: number;
+  /** Avancée vers l'étape suivante (1 : arbre adulte). */
+  progress: number;
+  /** Prochaine étape et produits qui manquent, ou null. */
+  next: { name: string; missing: number } | null;
+}
+
+export function treeOf(grown: number, rescued: number): Tree {
+  let stage = 0;
+  TREE_STAGES.forEach((s, i) => {
+    if (grown >= s.at) stage = i;
+  });
+  const here = TREE_STAGES[stage]!;
+  const next = TREE_STAGES[stage + 1];
+  return {
+    stage: stage as TreeStage,
+    name: here.name,
+    // Une graine ou une pousse ne porte pas de fruits : ils apparaissent avec l'arbuste.
+    apples: stage < 2 ? 0 : Math.min(MAX_APPLES, Math.floor(rescued)),
+    progress: next ? Math.max(0, (grown - here.at) / (next.at - here.at)) : 1,
+    next: next ? { name: next.name, missing: Math.ceil(next.at - grown) } : null,
+  };
+}

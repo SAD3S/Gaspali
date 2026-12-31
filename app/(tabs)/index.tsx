@@ -14,6 +14,7 @@ import { savedNames, type Suggestion } from '@/domain/recipeEngine';
 import { fridgeSituation, situationMessage, type Situation, type SituationLevel } from '@/domain/situation';
 import { useMembers } from '@/features/account/hooks';
 import { ChallengeCard } from '@/features/achievements/ChallengeCard';
+import { WeekDots } from '@/features/achievements/WeekDots';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory } from '@/features/inventory/hooks';
@@ -24,7 +25,7 @@ import { RecipeVisual } from '@/features/recipes/RecipeCard';
 import { updateSettings, useSettings } from '@/features/settings/settings';
 import { getPermission, notificationsSupported, requestPermission, type PermissionState } from '@/services/notifications';
 import { useTheme } from '@/theme/ThemeProvider';
-import { fonts } from '@/theme/tokens';
+import { fonts, type FreshnessState } from '@/theme/tokens';
 
 /** Proposition d'activer les rappels, au bon moment (dès qu'il y a des produits), une seule fois. */
 function NotificationPrompt({ hasItems }: { hasItems: boolean }) {
@@ -76,6 +77,8 @@ const STATE_ACTION: Partial<Record<SituationLevel, { label: string; go: () => vo
   dates: { label: 'Confirmer les dates', go: () => router.push('/verifier') },
 };
 
+const STATE_TONE: Record<SituationLevel, FreshnessState> = { vide: 'frais', danger: 'perime', verifier: 'a_verifier', finir: 'urgent', dates: 'bientot', tranquille: 'frais' };
+
 /** Première carte : l'état du frigo, dans l'ordre dépassé, inconnu, à finir, tranquille. */
 function StateCard({ situation }: { situation: Situation<Item & { row: InventoryRow }> }) {
   const { colors, freshness } = useTheme();
@@ -85,36 +88,42 @@ function StateCard({ situation }: { situation: Situation<Item & { row: Inventory
   const action = STATE_ACTION[level];
   const finishing = situation.toFinish.slice(0, 3);
   const calm = level === 'tranquille' || level === 'vide' || level === 'dates';
+  // Toute la carte prend la couleur de la situation : on sait où on en est avant de lire.
+  const tone = freshness[STATE_TONE[level]];
   return (
-    <Card style={{ gap: 12 }}>
+    <View style={[styles.state, { backgroundColor: tone.bg }]}>
       <View style={styles.stateHead}>
-        <Pepin size={64} mood={level === 'danger' || level === 'verifier' ? 'oups' : 'sourire'} />
         <View style={styles.flex}>
-          <Text variant="title2" accessibilityRole="header" color={level === 'danger' ? freshness.perime.fg : colors.text}>{message.title}</Text>
-          <Text variant="body" tone="secondary">{message.text}</Text>
+          <Text accessibilityRole="header" style={[styles.stateTitle, { color: tone.fg }]}>{message.title}</Text>
+          <Text variant="body">{message.text}</Text>
         </View>
+        <Pepin size={92} float mood={level === 'danger' ? 'oups' : level === 'verifier' ? 'clin' : level === 'tranquille' ? 'joie' : 'sourire'} />
       </View>
-      {action && <Button label={action.label} variant={level === 'dates' ? 'soft' : 'primary'} onPress={action.go} />}
-      {!calm && finishing.length > 0 && level !== 'finir' && <Text variant="overline" tone="secondary">À finir aussi</Text>}
-      {finishing.map(({ item, freshness: f }) => (
-        <ProductCard
-          key={item.id}
-          variant="row"
-          name={item.name}
-          category={item.category}
-          imageUri={item.row.imageUrl ?? undefined}
-          subtitle={itemSubtitle(item, reservations.get(item.id))}
-          state={f.state}
-          badgeLabel={f.label}
-          onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
-        />
-      ))}
+      {action && <Button size="lg" label={action.label} onPress={action.go} />}
+      {!calm && finishing.length > 0 && level !== 'finir' && <Text variant="overline">À finir aussi</Text>}
+      {finishing.length > 0 && (
+        <View style={[styles.stateList, { backgroundColor: colors.surface }]}>
+          {finishing.map(({ item, freshness: f }) => (
+            <ProductCard
+              key={item.id}
+              variant="row"
+              name={item.name}
+              category={item.category}
+              imageUri={item.row.imageUrl ?? undefined}
+              subtitle={itemSubtitle(item, reservations.get(item.id))}
+              state={f.state}
+              badgeLabel={f.label}
+              onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
+            />
+          ))}
+        </View>
+      )}
       {situation.toFinish.length > 3 && (
         <Pressable accessibilityRole="link" onPress={() => router.navigate('/inventaire')} style={styles.more}>
-          <Text variant="label" tone="primary" style={styles.bold}>Et {situation.toFinish.length - 3} autre{situation.toFinish.length > 4 ? 's' : ''}</Text>
+          <Text variant="label" color={tone.fg} style={styles.bold}>Et {situation.toFinish.length - 3} autre{situation.toFinish.length > 4 ? 's' : ''}</Text>
         </Pressable>
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -180,7 +189,7 @@ function TonightCard({ idea }: { idea: Suggestion | null }) {
 /** Un vrai repas : pas un dessert ni un goûter proposé pour ce soir. */
 const MEALS = new Set(['plat', 'soupe', 'salade', 'entree']);
 
-/** Accueil : une chose à faire d'abord, le repas du soir, la semaine, les progrès. Dans cet ordre. */
+/** Accueil : une chose à faire d'abord, le repas du soir, la semaine, les progrès. Dans cet ordre, avec la semaine en tête. */
 export default function Accueil() {
   const today = new Date();
   const items = useInventory();
@@ -204,18 +213,19 @@ export default function Accueil() {
         <IconButton Icon={Settings} label="Paramètres" onPress={() => router.push('/plus')} />
       </View>
 
+      {items.length > 0 && <WeekDots />}
       <StateCard situation={situation} />
       {/* Une seule demande à la fois : pas de proposition tant qu'il y a un tri à faire. */}
       {calmEnough && <FreezeTip items={items} />}
       {calmEnough && <NotificationPrompt hasItems={items.length > 0} />}
       <TonightCard idea={idea} />
+      {items.length > 0 && <ChallengeCard />}
       {items.length > 0 && (
         <Card style={{ gap: 8 }}>
           <Text variant="bodyStrong" accessibilityRole="header">Tes 7 prochains jours</Text>
           <WeekStrip days={forecast} onSelect={(jour) => router.navigate({ pathname: '/inventaire', params: { jour } })} />
         </Card>
       )}
-      {items.length > 0 && <ChallengeCard />}
     </Screen>
   );
 }
@@ -234,6 +244,9 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fonts.bodyBold },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconBtn: { width: 48, height: 48, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  state: { borderRadius: 30, padding: 18, gap: 14 },
+  stateTitle: { fontFamily: fonts.title, fontSize: 28, lineHeight: 32, marginBottom: 4 },
+  stateList: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4 },
   stateHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   more: { minHeight: 36, justifyContent: 'center' },
   tonight: { flexDirection: 'row', alignItems: 'center', gap: 14 },

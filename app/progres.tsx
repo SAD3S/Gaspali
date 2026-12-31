@@ -7,11 +7,13 @@ import { BackHeader, BottomSheet, Button, Card, Screen, Text } from '@/component
 import { ACTIVE_DAYS, type Badge } from '@/domain/achievements';
 import { getCategory } from '@/domain/categories';
 import { formatCount, GRACE_DAYS, rateMissingReason, RESCUE_DAYS, WASTE_CAUSES } from '@/domain/progress';
+import { treeOf } from '@/domain/tree';
 import { formatEuros } from '@/domain/stats';
 import { BadgeMedal, TIER_COLORS, TIER_LABELS } from '@/features/achievements/BadgeMedal';
 import { useAuthorName, useMembers } from '@/features/account/hooks';
 import { useProgress } from '@/features/achievements/hooks';
 import { Progress } from '@/features/achievements/Progress';
+import { AppleTree } from '@/features/progress/AppleTree';
 import { MonthChart } from '@/features/progress/MonthChart';
 import { ShareRecap } from '@/features/progress/ShareRecap';
 import { updateSettings, useSettings } from '@/features/settings/settings';
@@ -38,6 +40,7 @@ export default function Progres() {
   const [sharing, setSharing] = useState(false);
   const m = months[selected]!;
   const missing = rateMissingReason(m);
+  const tree = treeOf(m.grown, m.rescued);
   const isCurrent = selected === 5;
   // À plusieurs : ce que chacun a apporté, sans classement.
   const shares = members.filter((p) => challenge.by[p.userId]).map((p) => `${nameOf(p.userId) === 'toi' ? 'toi' : p.displayName} ${formatCount(challenge.by[p.userId]!)}`);
@@ -67,6 +70,16 @@ export default function Progres() {
           <Button label="Compris" variant="soft" onPress={() => updateSettings({ numbersNotice: 'vu' })} />
         </Card>
       )}
+
+      <View style={[styles.treeCard, { backgroundColor: colors.primarySoft }]}>
+        <AppleTree tree={tree} size={190} label={`Arbre du mois : ${tree.name}`} />
+        <Text variant="title2" accessibilityRole="header" style={styles.center}>{tree.name.charAt(0).toUpperCase() + tree.name.slice(1)}</Text>
+        <Text variant="body" style={styles.center}>
+          {!isCurrent ? `Ton arbre de ${m.long}.` : tree.next ? `Encore ${tree.next.missing} produit${tree.next.missing > 1 ? 's' : ''} fini${tree.next.missing > 1 ? 's' : ''} pour ${tree.next.name}.` : 'Il a fini de grandir. Un autre sera planté le mois prochain.'}
+        </Text>
+        {isCurrent && tree.next && <View style={styles.treeBar}><Progress value={tree.progress} track={colors.surface} /></View>}
+        <Text variant="label" tone="primary" style={styles.center}>Une pomme par produit sauvé de justesse. Rien ne le fait rétrécir.</Text>
+      </View>
 
       <Card style={{ gap: 14 }}>
         <Text variant="overline" tone="secondary">{isCurrent ? 'Ce mois-ci' : m.long}</Text>
@@ -132,7 +145,22 @@ export default function Progres() {
       )}
 
       <Card style={{ gap: 12 }}>
-        <Text variant="bodyStrong" accessibilityRole="header">Six derniers mois</Text>
+        <Text variant="title2" accessibilityRole="header">Ton verger</Text>
+        <View style={styles.orchard}>
+          {months.map((x, i) => (
+            <Pressable
+              key={x.start.getTime()}
+              accessibilityRole="button"
+              accessibilityState={{ selected: i === selected }}
+              accessibilityLabel={`${x.long} : ${treeOf(x.grown, x.rescued).name}`}
+              onPress={() => setSelected(i)}
+              style={[styles.plot, i === selected && { backgroundColor: colors.primarySoft }]}
+            >
+              <AppleTree tree={treeOf(x.grown, x.rescued)} size={46} />
+              <Text variant="label" tone={i === selected ? 'primary' : 'secondary'} style={i === selected && styles.bold}>{x.short}</Text>
+            </Pressable>
+          ))}
+        </View>
         <MonthChart months={months} selected={selected} onSelect={setSelected} />
       </Card>
 
@@ -242,6 +270,10 @@ const styles = StyleSheet.create({
   bold: { fontFamily: fonts.bodyBold },
   center: { textAlign: 'center' },
   num: { fontVariant: ['tabular-nums'] },
+  treeCard: { borderRadius: 30, padding: 18, gap: 8, alignItems: 'center' },
+  treeBar: { alignSelf: 'stretch', paddingHorizontal: 24 },
+  orchard: { flexDirection: 'row' },
+  plot: { flex: 1, alignItems: 'center', borderRadius: 16, paddingVertical: 6 },
   hero: { fontFamily: fonts.title, fontSize: 52, lineHeight: 60 },
   how: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: MIN_TOUCH },
   tip: { borderRadius: 16, padding: 12, gap: 2 },
@@ -250,5 +282,5 @@ const styles = StyleSheet.create({
   dot: { width: 14, height: 14, borderRadius: 7 },
   divider: { height: StyleSheet.hairlineWidth },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cell: { width: '31%', flexGrow: 1, alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 8 },
+  cell: { width: '31%', flexGrow: 1, alignItems: 'center', gap: 8, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 8 },
 });
