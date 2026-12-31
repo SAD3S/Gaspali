@@ -1,3 +1,4 @@
+import { parseGestures, remainingAfter, TAKE_ACTION, takeGesture, UNDO_ACTION, undoGesture, type WidgetGesture } from '@/widgets/gestures';
 import { buildSnapshot, parseSnapshot, toSortCount, urgentRows } from '@/widgets/snapshot';
 
 const day = (d: number) => new Date(2026, 10, 25 + d, 12);
@@ -60,5 +61,58 @@ describe('rendu des widgets', () => {
     expect(empty).toContain('La liste est vide.');
     // Pépin est dessiné dans l'en-tête et dans la liste vide.
     expect(empty.match(/<svg/g)?.length).toBe(2);
+  });
+});
+
+describe('agir depuis le widget', () => {
+  const now = new Date(2026, 10, 25, 9);
+  const snap = buildSnapshot(
+    [
+      { id: 'y', name: 'Yaourts', expiresAt: day(1), dateType: 'DLC', quantity: 3, unit: 'pot' },
+      { id: 'c', name: 'Crème', expiresAt: day(2), dateType: 'DLC', quantity: 20, unit: 'cl' },
+      { id: 'j', name: 'Jambon', expiresAt: day(-1), dateType: 'DLC', quantity: 1, unit: 'pièce' },
+    ],
+    [],
+    [],
+    { month: '2026-11', grown: 14, rescued: 3 },
+  );
+  const [y, c] = ['y', 'c'].map((id) => snap.items.find((i) => i.id === id)!);
+
+  it('retire un exemplaire à la fois, ou finit d’un coup ce qui ne se compte pas', () => {
+    let list: WidgetGesture[] = takeGesture([], y!, true, now);
+    list = takeGesture(list, c!, false, now);
+    expect(urgentRows(snap, now, list).map((r) => [r.name, r.left, r.action])).toEqual([['Yaourts', 2, 'moins_un'], ['Crème', 0, 'annuler']]);
+    // Une double touche ne fait rien de plus ; « Annuler » remet la ligne comme avant.
+    expect(takeGesture(list, c!, false, now)).toBe(list);
+    expect(urgentRows(snap, now, undoGesture(list, 'c')).map((r) => r.action)).toEqual(['moins_un', 'fini']);
+  });
+
+  it('tient compte de ce que l’autre a pris entre-temps', () => {
+    const g = { id: 'y', from: 3, left: 2, at: 0 };
+    expect(remainingAfter(g, 3)).toBe(2);
+    expect(remainingAfter(g, 2)).toBe(1);
+    expect(remainingAfter(g, 1)).toBe(0);
+    expect(parseGestures('{oups')).toEqual([]);
+    expect(parseGestures('[{"id":1}]')).toEqual([]);
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { buildWidgetTree } = require('react-native-android-widget/lib/commonjs/api/build-widget-tree');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { renderGaspalliWidget, TREE_WIDGET, URGENT_WIDGET } = require('@/widgets/GaspalliWidgets');
+  const text = (name: string, today: Date, pending: WidgetGesture[] = []) => JSON.stringify(buildWidgetTree(renderGaspalliWidget(name, snap, today, pending).light));
+
+  it('n’a jamais de bouton pour un produit à écarter', () => {
+    const urgent = text(URGENT_WIDGET, now);
+    expect(urgent.match(new RegExp(TAKE_ACTION, 'g'))).toHaveLength(2);
+    expect(urgent).not.toContain('Jambon');
+    expect(text(URGENT_WIDGET, now, [{ id: 'c', from: 20, left: 0, at: 0 }])).toContain(UNDO_ACTION);
+  });
+
+  it('montre l’arbre du mois, et en replante un le mois suivant', () => {
+    expect(text(TREE_WIDGET, now)).toContain('14 finis · 3 sauvés');
+    const next = text(TREE_WIDGET, new Date(2026, 11, 1, 9));
+    expect(next).toContain('Décembre');
+    expect(next).toContain('Il attend son premier produit fini');
   });
 });

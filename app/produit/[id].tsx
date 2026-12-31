@@ -373,7 +373,7 @@ export default function Produit() {
             return (
               <View key={e.id} style={[styles.histRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
                 <Text variant="body" style={styles.flex}>
-                  {claimOf(e.detail) ? 'Pris en charge' : boxOf(e.detail) ? `Boîte ${boxOf(e.detail)}` : EVENT_LABELS[e.type]}
+                  {claimOf(e.detail) ? 'Pris en charge' : boxOf(e.detail) ? `Boîte ${boxOf(e.detail)}` : e.detail === '{"seen":true}' ? 'Vérifié : il en reste' : EVENT_LABELS[e.type]}
                   {e.quantity != null && e.type !== 'ajout' ? ` · ${formatQuantity(e.quantity, e.unit ?? '')}` : ''}
                   {authorName(e.authorId) ? ` par ${authorName(e.authorId)}` : ''}
                 </Text>

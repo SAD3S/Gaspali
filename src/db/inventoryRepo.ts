@@ -40,12 +40,12 @@ function valueOf(r: InventoryRow, quantity: number): number | null {
   return Math.round((r.price * quantity) / r.quantity * 100) / 100;
 }
 
-function logEvent(r: InventoryRow, type: EventType, quantity: number | null, detail?: string): string {
+function logEvent(r: InventoryRow, type: EventType, quantity: number | null, detail?: string, at: Date = new Date()): string {
   const now = new Date();
   const values = {
     id: newId(),
     householdId: r.householdId,
-    createdAt: now,
+    createdAt: at,
     updatedAt: now,
     deletedAt: null,
     itemId: r.id,
@@ -76,8 +76,8 @@ export function fractionOf(r: InventoryRow, quantity: number): number {
   return total > 0 ? quantity / total : 1;
 }
 
-function facts(r: InventoryRow, quantity: number, extra: Partial<EventFacts> = {}): string {
-  return JSON.stringify({ ...factsFor(rowToItem(r), fractionOf(r, quantity)), ...extra });
+function facts(r: InventoryRow, quantity: number, extra: Partial<EventFacts> = {}, at?: Date): string {
+  return JSON.stringify({ ...factsFor(rowToItem(r), fractionOf(r, quantity), at), ...extra });
 }
 
 /** Annulation d'une action ; `eventId` permet d'y ajouter une précision (cause du gaspillage). */
@@ -165,12 +165,12 @@ export function undoAdd(ids: string[]): void {
   }
 }
 
-/** Passe en consommé / jeté. Renvoie une fonction d'annulation. */
-export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>): Undo {
+/** Passe en consommé / jeté. `at` : moment du geste s'il a été fait plus tôt (widget). Renvoie l'annulation. */
+export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>, extra: Partial<EventFacts> = {}, at?: Date): Undo {
   const before = getItem(id);
   if (!before) return () => {};
   updateItem(id, { status });
-  const eventId = logEvent(before, status === 'consomme' ? 'consomme' : 'jete', before.quantity, facts(before, before.quantity));
+  const eventId = logEvent(before, status === 'consomme' ? 'consomme' : 'jete', before.quantity, facts(before, before.quantity, extra, at), at);
   const restocked = maybeRestock(before);
   const undo = () => {
     updateItem(id, { status: before.status });
@@ -184,16 +184,16 @@ export function setStatus(id: string, status: Exclude<ItemStatus, 'en_stock'>): 
  * Consommation partielle : il reste `remaining`. À 0, l'article passe en consommé.
  * `open: false` : les autres exemplaires restent fermés (un yaourt pris dans un pack).
  */
-export function consumePart(id: string, remaining: number, { open = true }: { open?: boolean } = {}): () => void {
+export function consumePart(id: string, remaining: number, { open = true, at }: { open?: boolean; at?: Date } = {}): () => void {
   const before = getItem(id);
   if (!before) return () => {};
   const r = consumePartially(before, remaining);
-  if (r.finished) return setStatus(id, 'consomme');
+  if (r.finished) return setStatus(id, 'consomme', {}, at);
   const opened = before.openedAt || !open ? {} : openItem(rowToItem(before));
   // Le prix suit ce qui reste : sinon la valeur du reste serait surestimée.
   const price = before.price != null && before.quantity > 0 ? Math.round(((before.price * r.remaining) / before.quantity) * 100) / 100 : before.price;
   updateItem(id, { quantity: r.remaining, price, ...opened });
-  const eventId = logEvent(before, 'partiel', r.consumed, facts(before, r.consumed));
+  const eventId = logEvent(before, 'partiel', r.consumed, facts(before, r.consumed, {}, at), at);
   return () => {
     updateItem(id, { quantity: before.quantity, price: before.price, openedAt: before.openedAt, expiresAt: before.expiresAt });
     cancelEvent(eventId);
@@ -327,6 +327,22 @@ export function setClaim(id: string, claim: boolean): () => void {
   if (!row) return () => {};
   const eventId = logEvent(row, 'modif', null, JSON.stringify({ claim }));
   return () => cancelEvent(eventId);
+}
+
+/** « Il en reste » au point du frigo : on ne reposera pas la question tout de suite. Renvoie l'annulation. */
+export function confirmStock(id: string): () => void {
+  const row = getItem(id);
+  if (!row) return () => {};
+  const eventId = logEvent(row, 'modif', null, JSON.stringify({ seen: true }));
+  return () => cancelEvent(eventId);
+}
+
+/** Historique utile au point du frigo : entrées, sorties, et derniers gestes sur un produit. */
+export function checkupQuery() {
+  return db
+    .select({ itemId: events.itemId, type: events.type, productName: events.productName, createdAt: events.createdAt, detail: events.detail })
+    .from(events)
+    .where(isNull(events.deletedAt));
 }
 
 export function claimsQuery() {

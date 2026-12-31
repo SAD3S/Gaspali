@@ -7,6 +7,7 @@ import { Button, Card, ProductCard, Screen, Text, useSnackbar } from '@/componen
 import { addMeal, removeMeal } from '@/db/mealPlanRepo';
 import type { InventoryRow } from '@/db/schema';
 import { formatHeaderDate } from '@/domain/dates';
+import { MEAL_KINDS, nextSlot } from '@/domain/dinner';
 import { expiryForecast, type Item } from '@/domain/inventory';
 import { formatTime } from '@/domain/notifications';
 import { dayKey, type Slot } from '@/domain/planner';
@@ -16,6 +17,10 @@ import { useMembers } from '@/features/account/hooks';
 import { ChallengeCard } from '@/features/achievements/ChallengeCard';
 import { useProgress } from '@/features/achievements/hooks';
 import { WeekDots } from '@/features/achievements/WeekDots';
+import { CheckupCard } from '@/features/checkup/CheckupCard';
+import { useCheckup } from '@/features/checkup/useCheckup';
+import { DinnerCall } from '@/features/dinner/DinnerCall';
+import { useDinner } from '@/features/dinner/useDinner';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory } from '@/features/inventory/hooks';
@@ -136,13 +141,16 @@ function TonightCard({ idea }: { idea: Suggestion | null }) {
   const byId = useRecipesById();
   const suggestions = useSuggestions();
   const members = useMembers();
+  const dinner = useDinner();
   const now = new Date();
   const today = dayKey(now);
   // Le midi reste affiché jusqu'à 15 h, ensuite on montre le soir.
-  const slot: Slot = now.getHours() < 15 ? 'midi' : 'soir';
+  const slot: Slot = nextSlot(now);
   const meal = plan
     .filter((e) => e.date === today && !e.done && byId.has(e.recipeId) && (e.slot === 'soir' || now.getHours() < 15))
     .sort((a, b) => (a.slot === b.slot ? 0 : a.slot === 'midi' ? -1 : 1))[0];
+  // Un choix à deux est en cours : il passe avant l'idée du jour.
+  if (!meal && dinner.shared && dinner.dinner && !dinner.dinner.chosen) return <DinnerCall state={dinner} />;
   const recipe = meal ? byId.get(meal.recipeId)! : idea?.recipe;
   if (!recipe) return null;
   const moment = (meal?.slot ?? slot) === 'midi' ? 'Ce midi' : 'Ce soir';
@@ -180,15 +188,12 @@ function TonightCard({ idea }: { idea: Suggestion | null }) {
               snackbar.show(`${recipe.title} : ${moment.toLowerCase()}`, () => removeMeal(id));
             }}
           />
-          <Button label="Autres idées" variant="outline" style={styles.flex} onPress={() => router.navigate('/recettes')} />
+          <Button label={dinner.shared ? 'Choisir à deux' : '3 idées'} variant="outline" style={styles.flex} onPress={() => router.push('/diner')} />
         </View>
       )}
     </Card>
   );
 }
-
-/** Un vrai repas : pas un dessert ni un goûter proposé pour ce soir. */
-const MEALS = new Set(['plat', 'soupe', 'salade', 'entree']);
 
 /** Accueil : une chose à faire d'abord, le repas du soir, la semaine, les progrès. Dans cet ordre, avec la semaine en tête. */
 export default function Accueil() {
@@ -200,9 +205,10 @@ export default function Accueil() {
   // L'idée du soir : la mieux classée qui sauve un produit pressé, hors recettes déjà prévues.
   const plan = usePlan();
   const planned = new Set(plan.filter((e) => !e.done && e.date >= dayKey(today)).map((e) => e.recipeId));
-  const idea = suggestions.find((sg) => MEALS.has(sg.recipe.kind) && sg.urgentUsed + sg.soonUsed > 0 && !planned.has(sg.recipe.id)) ?? null;
+  const idea = suggestions.find((sg) => MEAL_KINDS.has(sg.recipe.kind) && sg.urgentUsed + sg.soonUsed > 0 && !planned.has(sg.recipe.id)) ?? null;
   const situation = fridgeSituation(items, today);
   const forecast = expiryForecast(items, today);
+  const checkup = useCheckup();
   const calmEnough = situation.level !== 'danger' && situation.level !== 'verifier';
 
   return (
@@ -219,8 +225,8 @@ export default function Accueil() {
       {started && <WeekDots />}
       <StateCard situation={situation} />
       {/* Une seule demande à la fois : pas de proposition tant qu'il y a un tri à faire. */}
-      {calmEnough && <FreezeTip items={items} />}
-      {calmEnough && <NotificationPrompt hasItems={items.length > 0} />}
+      {calmEnough && (checkup.due ? <CheckupCard count={checkup.doubts.length} /> : <FreezeTip items={items} />)}
+      {calmEnough && !checkup.due && <NotificationPrompt hasItems={items.length > 0} />}
       <TonightCard idea={idea} />
       {started && <ChallengeCard />}
       {items.length > 0 && (

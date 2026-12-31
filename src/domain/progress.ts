@@ -1,5 +1,6 @@
 import { boxOf } from './boxes';
 import { claimOf } from './claims';
+import { isDinnerEvent } from './dinner';
 import type { FreshnessInput } from './freshness';
 import { assess, isUnsafe } from './freshness';
 import { addDays, startOfDay } from './dates';
@@ -35,6 +36,8 @@ export interface EventFacts {
   risk?: boolean;
   /** Mis au congélateur. */
   frozen?: boolean;
+  /** Noté après coup, au point du frigo : le vrai jour n'est pas connu. */
+  late?: boolean;
   cause?: WasteCause;
 }
 
@@ -91,7 +94,7 @@ export function toActs(events: ProgressEvent[]): Act[] {
   for (const e of events) {
     if (e.deletedAt || e.detail === 'demo') continue;
     // « Je m'en occupe » et le numéro de boîte ne sont pas des gestes.
-    if (claimOf(e.detail) !== null || boxOf(e.detail) !== undefined) continue;
+    if (claimOf(e.detail) !== null || boxOf(e.detail) !== undefined || isDinnerEvent(e.detail)) continue;
     const facts = parseFacts(e.detail);
     const old = facts.f === undefined;
     const kind = e.type === 'consomme' || e.type === 'partiel' ? 'mange' : e.type === 'jete' ? 'jete' : facts.frozen ? 'congele' : 'autre';
@@ -107,7 +110,7 @@ export function toActs(events: ProgressEvent[]): Act[] {
       amount,
       value: e.value ?? average * amount,
       estimated: e.value == null,
-      rescued: !old && (kind === 'mange' || kind === 'congele') && !!facts.sure && !facts.risk && left !== null && left >= 0 && left <= RESCUE_DAYS,
+      rescued: !old && !facts.late && (kind === 'mange' || kind === 'congele') && !!facts.sure && !facts.risk && left !== null && left >= 0 && left <= RESCUE_DAYS,
       cause: facts.cause ?? null,
       category: e.category,
       risk: !!facts.risk,

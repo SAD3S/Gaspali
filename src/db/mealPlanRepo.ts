@@ -9,9 +9,10 @@ export function mealPlanQuery() {
   return db.select().from(mealPlan).where(isNull(mealPlan.deletedAt));
 }
 
-export function addMeal(date: string, slot: Slot, recipeId: string, servings: number): string {
+/** `id` : fixé d'avance quand deux téléphones peuvent prévoir le même repas (jamais en double). */
+export function addMeal(date: string, slot: Slot, recipeId: string, servings: number, id: string = newId()): string {
   const now = new Date();
-  const row = { id: newId(), householdId: ownership().householdId, createdAt: now, updatedAt: now, deletedAt: null, date, slot, recipeId, servings, done: false };
+  const row = { id, householdId: ownership().householdId, createdAt: now, updatedAt: now, deletedAt: null, date, slot, recipeId, servings, done: false };
   db.insert(mealPlan).values(row).run();
   trackInsert('meal_plan', row);
   return row.id;

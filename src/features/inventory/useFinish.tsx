@@ -15,11 +15,11 @@ import { GrowthLine } from '@/features/progress/GrowthLine';
 export function useFinish() {
   const { show } = useSnackbar();
   return useCallback(
-    (row: InventoryRow, status: 'consomme' | 'jete', placement: 'bottom' | 'top' = 'bottom') => {
+    (row: InventoryRow, status: 'consomme' | 'jete', placement: 'bottom' | 'top' = 'bottom', extra: { late?: boolean } = {}) => {
       // Un produit à risque est noté, jamais fêté.
       const grows = status === 'consomme' && !isUnsafe(assess(rowToItem(row)));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      const undo = setStatus(row.id, status);
+      const undo = setStatus(row.id, status, extra);
       const { eventId } = undo;
       show(
         status === 'jete' ? `${finishMessage(row.name, status, row)}. Pourquoi ?` : finishMessage(row.name, status, row),

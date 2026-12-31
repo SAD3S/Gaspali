@@ -33,6 +33,8 @@ export interface AppSettings {
   boxCount: number;
   /** Dernier bilan mensuel vu (« 2026-11 ») : le rappel de l'accueil disparaît une fois ouvert. */
   recapSeen: string | null;
+  /** Dernier point du frigo fait ou remis à plus tard (« 2026-11-26 »). */
+  lastCheckup: string | null;
   /** Rayons dans l'ordre de son magasin (vide : ordre habituel). */
   aisleOrder: string[];
   /** Astuce des gestes du Frigo fermée. */
@@ -62,6 +64,7 @@ const DEFAULTS: AppSettings = {
   householdAlerts: true,
   boxCount: 0,
   recapSeen: null,
+  lastCheckup: null,
   offPhotos: true,
 };
 

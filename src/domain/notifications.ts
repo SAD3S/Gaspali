@@ -177,7 +177,8 @@ export function planReturn(items: Item[], settings: NotificationSettings, now: D
     title: 'On fait le point sur ton frigo ?',
     body: `${n} produit${n > 1 ? 's y sont encore notés' : ' y est encore noté'}. Dis-moi en une minute ce qui est mangé, je m’occupe du reste.`,
     itemIds: [],
-    url: '/tri',
+    // Rien ne sera dépassé ce jour-là : on demande plutôt ce qu'il en reste.
+    url: items.some((i) => i.status === 'en_stock' && ['perime', 'a_verifier'].includes(assess(i, day).state)) ? '/tri' : '/point',
   };
 }
 

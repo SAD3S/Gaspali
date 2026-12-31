@@ -229,7 +229,7 @@ export function categoryFromKeywords(name: string): CategoryId | null {
 
 /** Produits transformés : le premier mot décide (« jus d'orange » = boisson, « compote pomme » = épicerie sucrée). */
 const HEAD_WINS = new Set<CategoryId>(['boissons', 'epicerie_sucree', 'epicerie_salee', 'condiments', 'laitier', 'traiteur', 'surgeles']);
-function headCategory(expanded: string): CategoryId | null {
+export function headCategory(expanded: string): CategoryId | null {
   const plain = asciiLower(expanded);
   if (/^pommes? de terre\b/.test(plain)) return null;
   const head = plain.split(/[\s'-]+/)[0] ?? '';

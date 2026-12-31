@@ -8,8 +8,9 @@ import { AisleIcon, Button, Chip, ProductAvatar, Text, useSnackbar } from '@/com
 import { FRESH_PRESETS, type FreshPreset } from '@/data/freshProducts';
 import { addItem, lastPaidPrice, suggestExpiry, undoAdd } from '@/db/inventoryRepo';
 import { CATEGORY_LIST, getCategory, LOCATION_LABELS, type CategoryId, type Location } from '@/domain/categories';
-import { addDays, formatShortDate } from '@/domain/dates';
+import { addDays, formatLongDate, formatShortDate } from '@/domain/dates';
 import { defaultExpiry, normalizeText } from '@/domain/inventory';
+import { categoryOf, isPhrase, parsePhrase, type PhraseItem } from '@/domain/phraseInput';
 import { formatQuantity } from '@/domain/quantity';
 import type { PriceHint } from '@/domain/prices';
 import { ItemForm, type ItemFormValue } from '@/features/inventory/ItemForm';
@@ -41,13 +42,32 @@ function draftFromPreset(p: FreshPreset): Draft {
   };
 }
 
-function draftFromName(name: string, category: CategoryId = 'autre'): Draft {
+function draftFromName(name: string, category: CategoryId = categoryOf(name)): Draft {
   const c = getCategory(category);
   return {
     name,
     category,
     estimated: true,
     form: { dateType: c.dateType, expiresAt: defaultExpiry(category, c.location), quantity: 1, unit: 'pièce', location: c.location },
+  };
+}
+
+/** Produit compris dans une phrase : ce qui a été dit prime, le reste est proposé. */
+function draftFromPhrase(i: PhraseItem): Draft {
+  const base = i.preset ? draftFromPreset(i.preset).form : null;
+  const suggested = base && i.location === base.location ? base : suggestExpiry({ name: i.name, category: i.category, location: i.location });
+  const said = i.quantity != null;
+  return {
+    name: i.name,
+    category: i.category,
+    estimated: !i.date,
+    form: {
+      dateType: suggested.dateType,
+      expiresAt: i.date ?? suggested.expiresAt,
+      quantity: i.quantity ?? base?.quantity ?? 1,
+      unit: said ? (i.unit ?? 'pièce') : (base?.unit ?? 'pièce'),
+      location: i.location,
+    },
   };
 }
 
@@ -62,6 +82,22 @@ export default function Ajout() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
 
+  // Une phrase (« 2 yaourts, du lait et du poulet pour demain ») : la liste comprise, à valider.
+  const [fixes, setFixes] = useState<Record<string, Draft | null>>({});
+  const [editing, setEditing] = useState<string | null>(null);
+  const phrase = useMemo(() => {
+    const items = parsePhrase(query);
+    return isPhrase(items) ? items.map((i) => ({ key: i.key, draft: draftFromPhrase(i) })) : [];
+  }, [query]);
+  const understood = phrase.flatMap(({ key, draft: d }) => {
+    const fixed = key in fixes ? fixes[key] : d;
+    return fixed ? [{ key, draft: fixed }] : [];
+  });
+  const openDraft = (d: Draft, key: string | null = null) => {
+    setEditing(key);
+    setDraft(d);
+  };
+
   const matches = useMemo(() => {
     const q = normalizeText(query);
     return q ? FRESH_PRESETS.filter((p) => normalizeText(p.name).includes(q)) : FRESH_PRESETS;
@@ -74,11 +110,10 @@ export default function Ajout() {
     setPicked(next);
   };
 
-  const addPicked = () => {
-    const ids = FRESH_PRESETS.filter((p) => picked.has(p.name)).map((p) => {
-      const d = draftFromPreset(p);
-      return addItem({ name: d.name, category: d.category, ...d.form, expiryEstimated: true });
-    });
+  const toAdd = picked.size + understood.length;
+  const addAll = () => {
+    const drafts = [...understood.map((u) => u.draft), ...FRESH_PRESETS.filter((p) => picked.has(p.name)).map(draftFromPreset)];
+    const ids = drafts.map((d) => addItem({ name: d.name, category: d.category, ...d.form, expiryEstimated: d.estimated, imageUrl: d.imageUrl ?? null }));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     snackbar.show(`${ids.length} produit${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''}`, () => undoAdd(ids));
     router.back();
@@ -86,6 +121,11 @@ export default function Ajout() {
 
   const save = (another: boolean) => {
     if (!draft || !draft.name.trim()) return;
+    if (editing) {
+      setFixes({ ...fixes, [editing]: draft });
+      setDraft(null);
+      return;
+    }
     addItem({ name: draft.name, category: draft.category, ...draft.form, expiryEstimated: draft.estimated, imageUrl: draft.imageUrl ?? null });
     snackbar.show(`Ajouté au ${LOCATION_LABELS[draft.form.location].toLowerCase()} : ${draft.name}`);
     if (another) {
@@ -143,17 +183,51 @@ export default function Ajout() {
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Tomates, baguette, reste de lasagnes…"
+                placeholder="2 yaourts, du lait, poulet pour demain…"
                 placeholderTextColor={colors.textSecondary}
-                accessibilityLabel="Nom du produit"
-                returnKeyType="next"
-                onSubmitEditing={() => query.trim() && setDraft(matches[0] && normalizeText(matches[0].name) === normalizeText(query) ? draftFromPreset(matches[0]) : draftFromName(query.trim()))}
+                accessibilityLabel="Un produit, ou plusieurs dans une phrase"
+                multiline
+                submitBehavior="blurAndSubmit"
+                returnKeyType="done"
+                onSubmitEditing={() => !phrase.length && query.trim() && openDraft(matches[0] && normalizeText(matches[0].name) === normalizeText(query) ? draftFromPreset(matches[0]) : draftFromName(query.trim()))}
                 style={[styles.input, { color: colors.text }]}
               />
             </View>
 
-            {query.trim().length > 0 && !matches.some((m) => normalizeText(m.name) === normalizeText(query)) && (
-              <Pressable accessibilityRole="button" onPress={() => setDraft(draftFromName(query.trim()))} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            {!query && (
+              <Text variant="label" tone="secondary">Écris ou dicte tout d’un coup avec le micro de ton clavier : je range chaque produit.</Text>
+            )}
+
+            {phrase.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Text variant="overline" tone="secondary">{understood.length ? 'J’ai compris' : 'Rien à ajouter'}</Text>
+                {understood.map(({ key, draft: d }) => (
+                  <View key={key} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityHint="Corriger ce produit"
+                      onPress={() => openDraft(d, key)}
+                      style={styles.item}
+                    >
+                      <ProductAvatar name={d.name} category={d.category} size={44} imageUri={d.imageUrl ?? undefined} />
+                      <View style={styles.flex}>
+                        <Text variant="bodyStrong" numberOfLines={1}>{d.name}</Text>
+                        <Text variant="label" tone="secondary">
+                          {formatQuantity(d.form.quantity, d.form.unit)} · {LOCATION_LABELS[d.form.location]} · {d.estimated ? `vers le ${formatShortDate(d.form.expiresAt)} (estimé)` : formatLongDate(d.form.expiresAt)}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Ne pas ajouter ${d.name}`} onPress={() => setFixes({ ...fixes, [key]: null })} style={styles.remove}>
+                      <X size={18} color={colors.textSecondary} />
+                    </Pressable>
+                  </View>
+                ))}
+                {understood.length > 0 && <Text variant="label" tone="secondary">Touche un produit pour le corriger.</Text>}
+              </View>
+            )}
+
+            {!phrase.length && query.trim().length > 0 && !matches.some((m) => normalizeText(m.name) === normalizeText(query)) && (
+              <Pressable accessibilityRole="button" onPress={() => openDraft(draftFromName(query.trim()))} style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
                 <View style={[styles.plus, { backgroundColor: colors.primarySoft }]}>
                   <Plus size={20} color={colors.primaryText} />
                 </View>
@@ -161,9 +235,13 @@ export default function Ajout() {
               </Pressable>
             )}
 
-            <Text variant="overline" tone="secondary">{query ? 'Suggestions' : 'Coche ce que tu as'}</Text>
-            <Text variant="label" tone="secondary">Appui long : quantité, date, photo.</Text>
-            {AISLES.map((c) => {
+            {!phrase.length && (
+              <>
+                {(!query || matches.length > 0) && <Text variant="overline" tone="secondary">{query ? 'Suggestions' : 'Ou coche ce que tu as'}</Text>}
+                {matches.length > 0 && <Text variant="label" tone="secondary">Appui long : quantité, date, photo.</Text>}
+              </>
+            )}
+            {!phrase.length && AISLES.map((c) => {
               const inAisle = matches.filter((p) => p.category === c.id);
               if (!inAisle.length) return null;
               return (
@@ -183,7 +261,7 @@ export default function Ajout() {
                           accessibilityLabel={`${p.name}, ${formatQuantity(p.quantity, p.unit)}, environ ${p.days} jours`}
                           accessibilityHint="Appui long pour régler la quantité et la date"
                           onPress={() => toggle(p.name)}
-                          onLongPress={() => setDraft(draftFromPreset(p))}
+                          onLongPress={() => openDraft(draftFromPreset(p))}
                           style={[styles.cell, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primarySoft : colors.surface }]}
                         >
                           {on && <Check size={16} color={colors.primaryText} strokeWidth={3} />}
@@ -239,14 +317,14 @@ export default function Ajout() {
             )}
 
             <View style={{ gap: 10, marginTop: 4 }}>
-              <Button size="lg" label="Ajouter" onPress={() => save(false)} disabled={!draft.name.trim()} />
-              <Button label="Ajouter et en saisir un autre" variant="outline" onPress={() => save(true)} disabled={!draft.name.trim()} />
+              <Button size="lg" label={editing ? 'C’est corrigé' : 'Ajouter'} onPress={() => save(false)} disabled={!draft.name.trim()} />
+              {!editing && <Button label="Ajouter et en saisir un autre" variant="outline" onPress={() => save(true)} disabled={!draft.name.trim()} />}
             </View>
           </ScrollView>
         )}
-        {!draft && picked.size > 0 && (
+        {!draft && toAdd > 0 && (
           <View style={[styles.bottom, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-            <Button size="lg" label={`Ajouter ${picked.size} produit${picked.size > 1 ? 's' : ''}`} onPress={addPicked} />
+            <Button size="lg" label={`Ajouter ${toAdd} produit${toAdd > 1 ? 's' : ''}`} onPress={addAll} />
           </View>
         )}
       </KeyboardAvoidingView>
@@ -261,7 +339,9 @@ const styles = StyleSheet.create({
   round: { width: MIN_TOUCH, height: MIN_TOUCH, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: 20, gap: 12, paddingBottom: 40 },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, minHeight: 50 },
-  input: { flex: 1, fontFamily: 'DMSans_400Regular', fontSize: 16, minHeight: MIN_TOUCH },
+  input: { flex: 1, fontFamily: 'DMSans_400Regular', fontSize: 16, minHeight: MIN_TOUCH, maxHeight: 120, paddingVertical: 12 },
+  item: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  remove: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 10, minHeight: 60 },
   aisle: { gap: 10, marginTop: 6 },
   aisleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
