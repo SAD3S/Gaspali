@@ -264,7 +264,7 @@ export default function Ticket() {
           <View style={[styles.bottomBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
             <Button
               size="lg"
-              label={summary.count ? `Ajouter ${summary.count} produit${summary.count > 1 ? 's' : ''} à l’inventaire` : 'Aucun produit coché'}
+              label={summary.count ? `Ajouter ${summary.count} produit${summary.count > 1 ? 's' : ''} au frigo` : 'Aucun produit coché'}
               disabled={!summary.count}
               icon={<Check size={20} color={colors.onPrimary} />}
               onPress={save}

@@ -33,6 +33,8 @@ export interface AppSettings {
   homeNumbersOpen: boolean;
   /** Dernier bilan mensuel vu (« 2026-11 ») : le rappel de l'accueil disparaît une fois ouvert. */
   recapSeen: string | null;
+  /** Astuce des gestes du Frigo fermée. */
+  swipeHintSeen: boolean;
   /** Explication des chiffres recalculés, montrée une fois. */
   numbersNotice: 'vu' | null;
   /** Photos d'emballage d'Open Food Facts (par code-barres ou trouvées d'après le nom). Les photos prises soi-même restent toujours. */
@@ -42,6 +44,7 @@ export interface AppSettings {
 const KEY = 'gaspalli.settings';
 const DEFAULTS: AppSettings = {
   numbersNotice: null,
+  swipeHintSeen: false,
   notifications: DEFAULT_NOTIFICATION_SETTINGS,
   notificationPromptDone: false,
   basics: DEFAULT_BASICS,

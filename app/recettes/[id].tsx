@@ -248,7 +248,7 @@ export default function RecetteFiche() {
           }
           setCooking(null);
           const used = final.filter((p) => p.remaining < p.item.quantity).length;
-          snackbar.show(`Inventaire mis à jour · ${used} produit${used > 1 ? 's' : ''}`, () => undos.reverse().forEach((u) => u()));
+          snackbar.show(`Frigo mis à jour · ${used} produit${used > 1 ? 's' : ''}`, () => undos.reverse().forEach((u) => u()));
           setLeftovers(true);
         }}
       />
@@ -319,7 +319,7 @@ function CookSheet({ proposals, onClose, onConfirm }: { proposals: CookProposal[
     <BottomSheet visible onClose={onClose}>
       <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 14 }}>
         <Text variant="title2">Il te reste…</Text>
-        <Text variant="label" tone="secondary">Ajuste si besoin, puis valide pour mettre l’inventaire à jour.</Text>
+        <Text variant="label" tone="secondary">Ajuste si besoin, puis valide pour mettre ton frigo à jour.</Text>
         {proposals.map((p) => (
           <View key={p.item.id} style={styles.cookRow}>
             <View style={styles.flex}>
@@ -338,7 +338,7 @@ function CookSheet({ proposals, onClose, onConfirm }: { proposals: CookProposal[
             />
           </View>
         ))}
-        <Button size="lg" label="Mettre à jour l’inventaire" onPress={() => onConfirm(proposals.map((p) => ({ ...p, remaining: value(p) })))} />
+        <Button size="lg" label="Mettre à jour le frigo" onPress={() => onConfirm(proposals.map((p) => ({ ...p, remaining: value(p) })))} />
         <Button label="Annuler" variant="outline" onPress={onClose} />
       </ScrollView>
     </BottomSheet>

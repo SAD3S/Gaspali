@@ -125,7 +125,7 @@ export function weeklyChallenge(input: AchievementInput): Challenge {
     const blocked = days >= ACTIVE_DAYS && n ? { blocked: `Il reste ${n} produit${n > 1 ? 's' : ''} à trier` } : undefined;
     return make('Un frigo à jour', 'Note un geste 3 jours cette semaine, et ne laisse aucun produit dépassé sans réponse.', days, ACTIVE_DAYS, 'jours', blocked);
   }
-  if (id === 'finis-10') return make('Finis 10 produits', 'Termine 10 produits de ton inventaire cette semaine.', amount(week.filter((a) => a.kind === 'mange')), 10, 'produits');
+  if (id === 'finis-10') return make('Finis 10 produits', 'Termine 10 produits de ton frigo cette semaine.', amount(week.filter((a) => a.kind === 'mange')), 10, 'produits');
   if (id === 'cuisine-3') {
     const n = input.meals.filter((m) => m.done && parseDay(m.date) >= monday && parseDay(m.date) < next).length;
     return make('Cuisine 3 repas prévus', 'Planifie tes repas et cuisine-en 3 cette semaine.', n, 3, 'repas');

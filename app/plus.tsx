@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight, Info, Salad, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react-native';
+import { ChevronRight, Info, Salad, Settings, ShieldCheck, Users, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Screen, Text, useSnackbar } from '@/components/ui';
+import { BackHeader, Button, Card, Screen, Text, useSnackbar } from '@/components/ui';
 import { seedDemo } from '@/db/inventoryRepo';
 import { useAuth } from '@/features/account/AuthProvider';
 import { useMembers } from '@/features/account/hooks';
@@ -54,12 +54,7 @@ export default function Parametres() {
   const snackbar = useSnackbar();
   return (
     <Screen>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text variant="title1" accessibilityRole="header" style={{ flex: 1 }}>Paramètres</Text>
-      </View>
+      <BackHeader title="Paramètres" />
 
       <AccountCard />
 

@@ -3,7 +3,7 @@ import { alreadyMessage } from '@/domain/duplicates';
 import type { Item } from '@/domain/inventory';
 import { planNotifications, DEFAULT_NOTIFICATION_SETTINGS } from '@/domain/notifications';
 import { finishMessage } from '@/domain/prices';
-import { fridgeSituation, situationMessage } from '@/domain/situation';
+import { fridgeGroups, fridgeSituation, rowAction, situationMessage } from '@/domain/situation';
 
 const today = new Date();
 const item = (name: string, days: number, over: Partial<Item> = {}): Item => ({
@@ -51,5 +51,40 @@ describe('jamais d’incitation à manger un produit à risque', () => {
     const plan = planNotifications([item('Jambon', 0)], DEFAULT_NOTIFICATION_SETTINGS, now, 9);
     expect(plan.map((p) => p.actions)).toEqual(['a_finir_congelable', 'a_ecarter', 'a_ecarter', 'a_ecarter']);
     expect(plan[1]!.title).toBe('1 produit à vérifier ou à écarter');
+  });
+});
+
+describe('le Frigo rangé par geste', () => {
+  const groups = (items: Item[]) => Object.fromEntries(fridgeGroups(items, today).map((g) => [g.id, g.list.map((a) => a.item.name)]));
+
+  it('met chaque produit dans un seul groupe, le plus pressé d’abord', () => {
+    const items = [
+      item('Poulet passé', -2),
+      item('Poisson deviné', -2, { expiryEstimated: true }),
+      item('Steak', 1),
+      item('Crème ouverte', 8, { category: 'laitier', openedAt: addDays(today, -1) }),
+      item('Gratin', 4, { category: 'restes' }),
+      item('Jambon', 4),
+      item('Riz', 200, { category: 'epicerie_salee' }),
+    ];
+    expect(groups(items)).toEqual({
+      ecarter: ['Poulet passé'], verifier: ['Poisson deviné'], finir: ['Steak'],
+      entames: ['Gratin', 'Crème ouverte'], semaine: ['Jambon'], tranquille: ['Riz'],
+    });
+    expect(fridgeGroups(items, today).map((g) => g.id)).toEqual(['ecarter', 'verifier', 'finir', 'entames', 'semaine', 'tranquille']);
+  });
+
+  it('un seul bouton par ligne, jamais « Cuisiner » ni « −1 » sur un produit à risque', () => {
+    const act = (i: Item, countable = false) => {
+      const g = fridgeGroups([i], today)[0]!;
+      return rowAction(g.id, g.list[0]!, countable);
+    };
+    expect(act(item('A', -1, { quantity: 4 }), true)).toBe('jeter');
+    expect(act(item('A', -1, { expiryEstimated: true, quantity: 4 }), true)).toBe('dater');
+    expect(act(item('A', -1, { dateType: 'DDM', category: 'epicerie_salee' }))).toBe('verifier');
+    expect(act(item('Steak', 1, { quantity: 2 }), true)).toBe('cuisiner');
+    expect(act(item('Yaourt', 1, { category: 'laitier', quantity: 4 }), true)).toBe('moins_un');
+    expect(act(item('Yaourt', 1, { category: 'laitier' }), true)).toBe('fini');
+    expect(act(item('Riz', 200, { category: 'epicerie_salee' }))).toBeNull();
   });
 });

@@ -37,7 +37,7 @@ export const palettes: Record<ColorScheme, Palette> = {
     onPrimary: '#FFFFFF',
     primaryText: '#17603C',
     primarySoft: '#DDEFE3',
-    urgent: '#E8573A',
+    urgent: '#B4540A',
     danger: '#B3261E',
     onDanger: '#FFFFFF',
     navBar: '#FFFFFF',
@@ -58,7 +58,7 @@ export const palettes: Record<ColorScheme, Palette> = {
     onPrimary: '#0A1F14',
     primaryText: '#8FE3B8',
     primarySoft: '#1F3328',
-    urgent: '#FF8A6B',
+    urgent: '#FFA766',
     danger: '#FFB4AB',
     onDanger: '#690005',
     navBar: '#1C1C1E',
@@ -79,19 +79,20 @@ export interface FreshnessStyle {
 
 const DOT = 8;
 
+/** Le rouge est réservé à « Ne pas consommer » : à finir vite est orange, jamais rouge. */
 export const freshnessPalettes: Record<ColorScheme, Record<FreshnessState, FreshnessStyle>> = {
   light: {
     frais: { bg: '#DDEFE3', fg: '#17603C', dotRadius: DOT / 2 },
     bientot: { bg: '#FBEFC9', fg: '#6E5100', dotRadius: DOT / 2 },
-    urgent: { bg: '#FCE1D9', fg: '#A3301A', dotRadius: 2 },
-    perime: { bg: '#F7D9E0', fg: '#8E1A34', dotRadius: 0 },
+    urgent: { bg: '#FDE7D3', fg: '#8A4300', dotRadius: 2 },
+    perime: { bg: '#F9D9D9', fg: '#951B22', dotRadius: 0 },
     a_verifier: { bg: '#E6E3F4', fg: '#4E4390', dotRadius: 2 },
   },
   dark: {
     frais: { bg: '#1F3328', fg: '#8FE3B8', dotRadius: DOT / 2 },
     bientot: { bg: '#3A3218', fg: '#F2CF6E', dotRadius: DOT / 2 },
-    urgent: { bg: '#45261E', fg: '#FFA48C', dotRadius: 2 },
-    perime: { bg: '#43202A', fg: '#FF9DB0', dotRadius: 0 },
+    urgent: { bg: '#40291A', fg: '#FFB077', dotRadius: 2 },
+    perime: { bg: '#4A1F22', fg: '#FF9D99', dotRadius: 0 },
     a_verifier: { bg: '#2C2943', fg: '#C2B9F2', dotRadius: 2 },
   },
 };

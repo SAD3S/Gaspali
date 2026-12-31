@@ -5,7 +5,6 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/brand/EmptyState';
-import { ThreadBackground } from '@/components/brand/ThreadBackground';
 import { Card, ProductCard, Text } from '@/components/ui';
 import { shoppingQuery } from '@/db/shoppingRepo';
 import { LOCATION_LABELS } from '@/domain/categories';
@@ -40,7 +39,6 @@ export default function Recherche() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: colors.background }]}>
-      <ThreadBackground variant={9} />
       <View style={styles.top}>
         <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <ChevronLeft size={22} color={colors.text} />
@@ -75,6 +73,7 @@ export default function Recherche() {
                     key={item.id}
                     variant="row"
                     name={item.name}
+                    category={item.category}
                     imageUri={item.row.imageUrl ?? undefined}
                     subtitle={`${formatQuantity(item.quantity, item.unit)} · ${LOCATION_LABELS[item.location]}`}
                     state={f.state}

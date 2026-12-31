@@ -14,7 +14,6 @@ import { WeekPlanner } from '@/features/planning/WeekPlanner';
 import { RecipeCard } from '@/features/recipes/RecipeCard';
 import { useAllRecipes, useRecipeOrganization, useSuggestions } from '@/features/recipes/hooks';
 import { useSettings } from '@/features/settings/settings';
-import { ThreadBackground } from '@/components/brand/ThreadBackground';
 import { EmptyState } from '@/components/brand/EmptyState';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH, radius } from '@/theme/tokens';
@@ -37,7 +36,7 @@ const FOLDERS_INLINE = 3;
 export default function Recettes() {
   const { colors } = useTheme();
   const snackbar = useSnackbar();
-  const params = useLocalSearchParams<{ filtre?: Quick; vue?: Vue }>();
+  const params = useLocalSearchParams<{ filtre?: Quick; vue?: Vue; produit?: string }>();
   const [view, setView] = useState<Vue>(params.vue === 'semaine' ? 'semaine' : 'idees');
   const all = useAllRecipes();
   const suggestions = useSuggestions();
@@ -206,10 +205,9 @@ export default function Recettes() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.flex, { backgroundColor: colors.background }]}>
-      <ThreadBackground variant={4} />
       <View style={styles.fixed}>
         <View style={styles.head}>
-          <Text variant="title1" accessibilityRole="header" style={{ flex: 1 }}>Recettes</Text>
+          <Text variant="title1" accessibilityRole="header" style={{ flex: 1 }}>Cuisine</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Ajouter une recette" onPress={() => setAdding(true)} style={[styles.round, { backgroundColor: colors.primarySoft, borderColor: colors.primarySoft }]}>
             <Plus size={22} color={colors.primaryText} />
           </Pressable>

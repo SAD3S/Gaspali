@@ -57,7 +57,7 @@ export default function Tri() {
   };
 
   return (
-    <Screen thread={0}>
+    <Screen>
       <BackHeader title="Le tri" />
       {!current ? (
         <EmptyState
@@ -184,7 +184,7 @@ function TriCard({ entry, onEaten, onThrown }: { entry: Assessed<Stock>; onEaten
         <Animated.View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, style]}>
           <Animated.View style={[styles.stamp, { left: 16, backgroundColor: colors.primarySoft }, right]}><Text variant="label" tone="primary" style={styles.bold}>Déjà mangé</Text></Animated.View>
           <Animated.View style={[styles.stamp, { right: 16, backgroundColor: tones.perime.bg }, left]}><Text variant="label" color={tones.perime.fg} style={styles.bold}>Jeté</Text></Animated.View>
-          <ProductAvatar name={item.name} state={f.state} size={88} imageUri={item.row.imageUrl ?? undefined} />
+          <ProductAvatar name={item.name} category={item.category} size={88} imageUri={item.row.imageUrl ?? undefined} />
           <Text variant="title2" style={styles.center} numberOfLines={2}>{item.name}</Text>
           <Text variant="label" tone="secondary">{itemSubtitle(item)}</Text>
           <FreshnessBadge state={f.state} label={f.reason === 'dlc' || f.reason === 'ouvert' ? f.label : isUnsafe(f) && f.reason !== 'inconnue' ? 'Date estimée dépassée' : f.label} />

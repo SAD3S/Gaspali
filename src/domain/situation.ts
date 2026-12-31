@@ -88,3 +88,46 @@ export function situationMessage(s: Situation): { title: string; text: string } 
       return { title: 'Rien ne presse', text: 'Toutes tes dates importantes sont connues, et aucune n’approche.' };
   }
 }
+
+// ─── Le Frigo, rangé par ce qu'il y a à faire ────────────────────────────────
+
+export type GroupId = 'ecarter' | 'verifier' | 'finir' | 'entames' | 'semaine' | 'tranquille';
+
+export interface FridgeGroup<T extends Item = Item> {
+  id: GroupId;
+  title: string;
+  hint?: string;
+  list: Assessed<T>[];
+}
+
+/** Groupes du Frigo, du plus pressé au plus calme ; un produit n'est que dans un seul. */
+export function fridgeGroups<T extends Item>(items: T[], today: Date = new Date()): FridgeGroup<T>[] {
+  const s = fridgeSituation(items, today);
+  const started = (a: Assessed<T>) => !!a.item.openedAt || a.item.category === 'restes';
+  const later = [...s.soon, ...s.calm];
+  const groups: FridgeGroup<T>[] = [
+    { id: 'ecarter', title: 'Ne pas consommer', hint: 'Date limite passée, ou ouvert depuis trop longtemps.', list: s.danger },
+    { id: 'verifier', title: 'Date à vérifier', hint: 'Date passée ou inconnue : regarde avant d’en manger.', list: s.toCheck },
+    { id: 'finir', title: 'À finir', list: s.toFinish },
+    { id: 'entames', title: 'Ouverts et restes', list: later.filter(started) },
+    { id: 'semaine', title: 'Dans la semaine', list: s.soon.filter((a) => !started(a)) },
+    { id: 'tranquille', title: 'Tranquilles', list: s.calm.filter((a) => !started(a)) },
+  ];
+  return groups.filter((g) => g.list.length > 0);
+}
+
+export type RowAction = 'jeter' | 'verifier' | 'dater' | 'moins_un' | 'cuisiner' | 'fini' | null;
+
+/** Se mange tel quel : on en prend un, on ne le cuisine pas forcément. */
+const READY = new Set(['laitier', 'fromage', 'fruits', 'boulangerie', 'boissons', 'restes', 'traiteur', 'epicerie_sucree']);
+
+/** Le seul bouton de la ligne : le geste le plus probable pour ce produit, dans ce groupe. */
+export function rowAction(group: GroupId, a: Assessed, countable: boolean): RowAction {
+  if (group === 'ecarter') return 'jeter';
+  if (group === 'verifier') return a.freshness.reason === 'inconnue' || a.freshness.reason === 'dlc_estimee' ? 'dater' : 'verifier';
+  const several = countable && a.item.quantity > 1;
+  if (several && (group !== 'finir' || READY.has(a.item.category))) return 'moins_un';
+  if (group === 'finir') return READY.has(a.item.category) ? 'fini' : 'cuisiner';
+  if (group === 'entames') return 'fini';
+  return null;
+}

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Switch, View } from 'react-native';
-import { Button, Card, Chip, Screen, SegmentedControl, Stepper, Text, useSnackbar } from '@/components/ui';
+import { BackHeader, Button, Card, Chip, Screen, SegmentedControl, Stepper, Text, useSnackbar } from '@/components/ui';
 import { startOfDay } from '@/domain/dates';
 import { formatTime, leadDaysFor, MAX_LEAD_DAYS, planNotifications } from '@/domain/notifications';
 import { getCategory, type CategoryId } from '@/domain/categories';
@@ -74,12 +74,7 @@ export default function Reglages() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text variant="title1" accessibilityRole="header">Réglages</Text>
-      </View>
+      <BackHeader title="Réglages" />
 
       <Card style={{ gap: 12 }}>
         <Text variant="bodyStrong">Thème</Text>

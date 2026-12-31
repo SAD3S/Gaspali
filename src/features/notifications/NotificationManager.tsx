@@ -87,7 +87,7 @@ function NativeNotificationManager() {
 function runProductAction(itemId: string, action: Exclude<ProductAction, 'cuisiner'>): { text: string; undo?: () => void } | null {
   const row = getItem(itemId);
   // Déjà consommé, jeté ou supprimé (par exemple depuis l'autre téléphone du foyer).
-  if (!row || row.deletedAt || row.status !== 'en_stock') return { text: `${row?.name ?? 'Ce produit'} n’est plus dans l’inventaire` };
+  if (!row || row.deletedAt || row.status !== 'en_stock') return { text: `${row?.name ?? 'Ce produit'} n’est plus en stock` };
   if (action === 'congeler') {
     // La date a pu passer depuis l'envoi : congeler ne rend pas un produit à nouveau bon.
     if (!freezerExtension(rowToItem(row))) return { text: `${row.name} : trop tard pour le congeler` };

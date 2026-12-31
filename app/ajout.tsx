@@ -143,7 +143,7 @@ export default function Ajout() {
                 onPress={() => setDraft(draftFromPreset(p))}
                 style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}
               >
-                <ProductAvatar name={p.name} state="frais" size={40} />
+                <ProductAvatar name={p.name} category={p.category} size={40} />
                 <View style={styles.flex}>
                   <Text variant="bodyStrong">{p.name}</Text>
                   <Text variant="label" tone="secondary">{getCategory(p.category).label} · {LOCATION_LABELS[p.location]} · ~{p.days} j</Text>
@@ -162,7 +162,7 @@ export default function Ajout() {
                   if (uri) setDraft((d) => (d ? { ...d, imageUrl: uri } : d));
                 }}
               >
-                <ProductAvatar name={draft.name || '?'} state="frais" size={56} imageUri={draft.imageUrl ?? undefined} />
+                <ProductAvatar name={draft.name || '?'} category={draft.category} size={56} imageUri={draft.imageUrl ?? undefined} />
                 <View style={[styles.photoBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <Camera size={14} color={colors.text} />
                 </View>

@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { ChevronLeft, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { Card, Chip, Screen, SegmentedControl, Text, useSnackbar } from '@/components/ui';
+import { BackHeader, Card, Chip, Screen, SegmentedControl, Text, useSnackbar } from '@/components/ui';
 import { ALLERGENS, ALLERGEN_LABELS, type AllergenId } from '@/data/allergens';
 import { INGREDIENTS_BY_ID } from '@/data/ingredients';
 import { saveMyProfile } from '@/db/dietaryRepo';
@@ -28,12 +28,7 @@ export default function Preferences() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text variant="title1" accessibilityRole="header" style={{ flex: 1 }}>Préférences</Text>
-      </View>
+      <BackHeader title="Préférences" />
       <Text variant="body" tone="secondary">
         Les recettes avec un allergène déclaré ne sont jamais proposées ; le régime et les aliments que tu n’aimes pas font baisser leur classement.
       </Text>

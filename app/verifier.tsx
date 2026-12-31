@@ -3,7 +3,7 @@ import { Calendar, Check, ChevronLeft } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { EmptyState } from '@/components/brand/EmptyState';
-import { Card, ProductAvatar, Screen, Text, useSnackbar } from '@/components/ui';
+import { BackHeader, Card, ProductAvatar, Screen, Text, useSnackbar } from '@/components/ui';
 import { CalendarSheet } from '@/components/ui/CalendarSheet';
 import { updateItem } from '@/db/inventoryRepo';
 import { LOCATION_LABELS } from '@/domain/categories';
@@ -29,13 +29,8 @@ export default function Verifier() {
   const today = new Date();
 
   return (
-    <Screen thread={8}>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text variant="title1" accessibilityRole="header" style={styles.flex}>Dates à vérifier</Text>
-      </View>
+    <Screen>
+      <BackHeader title="Dates à vérifier" />
 
       {list.length === 0 ? (
         <EmptyState mood="joie" title="Toutes les dates sont vérifiées" text="Tes alertes et tes idées de recettes se basent sur les vraies dates." />
@@ -49,7 +44,7 @@ export default function Verifier() {
             return (
               <Card key={i.id} style={{ gap: 10 }}>
                 <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/produit/[id]', params: { id: i.id } })} style={styles.row}>
-                  <ProductAvatar name={i.name} state={f.state} size={44} imageUri={i.row.imageUrl ?? undefined} />
+                  <ProductAvatar name={i.name} category={i.category} size={44} imageUri={i.row.imageUrl ?? undefined} />
                   <View style={styles.flex}>
                     <Text variant="bodyStrong" numberOfLines={1}>{i.name}</Text>
                     <Text variant="label" tone="secondary">

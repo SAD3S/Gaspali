@@ -68,7 +68,7 @@ export function ConfirmSheet(p: Props) {
     <Sheet style={styles.sheet}>
       <ScrollView contentContainerStyle={{ gap: 18 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.row}>
-          {found && <ProductAvatar name={p.details.name || found.product.name} state="urgent" size={56} imageUri={found.product.imageUrl ?? undefined} />}
+          {found && <ProductAvatar name={p.details.name || found.product.name} category={p.details.category} size={56} imageUri={found.product.imageUrl ?? undefined} />}
           <View style={styles.flex}>
             {!found && <Text variant="title2">Produit inconnu</Text>}
             <Text variant="label" tone="secondary" style={styles.small}>

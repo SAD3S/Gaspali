@@ -90,7 +90,7 @@ function Row({ entry: e, stock, onChange, onRemove, onDate }: {
           <ActivityIndicator color={colors.primary} />
         </View>
       ) : (
-        <ProductAvatar name={e.name || '?'} state="frais" size={44} imageUri={e.imageUrl ?? undefined} />
+        <ProductAvatar name={e.name || '?'} category={e.category} size={44} imageUri={e.imageUrl ?? undefined} />
       )}
       <View style={styles.flex}>
         {e.status === 'unknown' ? (

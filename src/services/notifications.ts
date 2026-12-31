@@ -88,7 +88,7 @@ export async function reschedule(plan: PlannedNotification[]): Promise<void> {
       content: {
         title: n.title,
         body: n.body,
-        data: n.itemId ? { url: `/produit/${n.itemId}`, itemId: n.itemId } : { url: '/alertes' },
+        data: n.itemId ? { url: `/produit/${n.itemId}`, itemId: n.itemId } : { url: '/inventaire' },
         ...(n.actions ? { categoryIdentifier: n.actions } : {}),
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.date, channelId: CHANNEL_ID },
@@ -109,7 +109,7 @@ export async function sendTest(title: string, body: string): Promise<void> {
   if (!notificationsSupported) return;
   await ensureChannel();
   await Notifications.scheduleNotificationAsync({
-    content: { title, body, data: { url: '/alertes' } },
+    content: { title, body, data: { url: '/inventaire' } },
     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5, channelId: CHANNEL_ID },
   });
 }

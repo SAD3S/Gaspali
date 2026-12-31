@@ -180,7 +180,7 @@ export default function Scan() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     setAdded((n) => n + ids.length);
     setEntries([]);
-    snackbar.show(`${ids.length} produit${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''} à l’inventaire`, () => {
+    snackbar.show(`${ids.length} produit${ids.length > 1 ? 's' : ''} ajouté${ids.length > 1 ? 's' : ''} au frigo`, () => {
       undoAdd(ids);
       setEntries(list);
     }, 'top');

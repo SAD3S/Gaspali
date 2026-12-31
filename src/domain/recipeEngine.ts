@@ -337,6 +337,22 @@ export function suggestionSummary(s: Suggestion): string {
   return parts.join(' · ');
 }
 
+/** Noms des produits à finir que la recette utilise, les plus pressés d'abord : « crème, courgettes ». */
+export function savedNames(s: Suggestion): string[] {
+  const seen = new Map<string, { name: string; left: number }>();
+  for (const c of s.checks) {
+    if (c.status !== 'urgent' && c.status !== 'bientot') continue;
+    const m = c.stock[0];
+    if (m && !seen.has(m.item.id)) seen.set(m.item.id, { name: m.item.name, left: m.freshness.daysLeft });
+  }
+  return [...seen.values()].sort((a, b) => a.left - b.left).map((x) => x.name);
+}
+
+/** La recette utilise ce produit précis. */
+export function usesItem(s: Suggestion, itemId: string): boolean {
+  return s.checks.some((c) => c.stock.some((m) => m.item.id === itemId));
+}
+
 // ─── « J'ai cuisiné ça » ─────────────────────────────────────────────────────
 
 export interface CookProposal {

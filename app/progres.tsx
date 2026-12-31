@@ -47,7 +47,7 @@ export default function Progres() {
   }, [loaded, recapSeen, lastKey]);
 
   return (
-    <Screen thread={0}>
+    <Screen>
       <BackHeader title="Progrès" />
 
       {ready && numbersNotice !== 'vu' && seenBadges !== null && (

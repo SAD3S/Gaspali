@@ -124,7 +124,7 @@ export default function RecetteIA() {
                   ))}
                 </View>
               ) : (
-                <Text variant="label" tone="secondary">Rien d’urgent : l’IA piochera dans tout ton inventaire.</Text>
+                <Text variant="label" tone="secondary">Rien d’urgent : l’IA piochera dans tout ton frigo.</Text>
               )}
             </Card>
 

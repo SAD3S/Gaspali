@@ -34,13 +34,13 @@ export function FinishSheet({ target, onFinish, onOpen, onAddInstead, onCancel }
           <View style={styles.row}>
             <Pepin size={64} mood="oups" />
             <View style={styles.flex}>
-              <Text variant="title2">Pas dans ton inventaire</Text>
+              <Text variant="title2">Pas dans ton frigo</Text>
               <Text variant="body" tone="secondary">
-                {target.name ? `« ${target.name} » n’est pas en stock.` : 'Ce code-barres ne correspond à aucun produit de ton inventaire.'}
+                {target.name ? `« ${target.name} » n’est pas en stock.` : 'Ce code-barres ne correspond à aucun produit de ton frigo.'}
               </Text>
             </View>
           </View>
-          <Button size="lg" label="L’ajouter à l’inventaire" onPress={onAddInstead} />
+          <Button size="lg" label="L’ajouter au frigo" onPress={onAddInstead} />
           <Button label="Scanner un autre produit" variant="outline" onPress={onCancel} />
         </View>
       </Sheet>
@@ -58,7 +58,7 @@ export function FinishSheet({ target, onFinish, onOpen, onAddInstead, onCancel }
           return (
             <View key={item.id} style={[styles.card, { borderColor: colors.border, backgroundColor: colors.surface }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Ouvrir ${item.name}`} onPress={() => onOpen(item.id)} style={styles.row}>
-                <ProductAvatar name={item.name} state={f.state} size={48} imageUri={item.row.imageUrl ?? undefined} />
+                <ProductAvatar name={item.name} category={item.category} size={48} imageUri={item.row.imageUrl ?? undefined} />
                 <View style={styles.flex}>
                   <Text variant="bodyStrong" numberOfLines={2}>{item.name}</Text>
                   <Text variant="label" tone="secondary">

@@ -230,7 +230,7 @@ function HouseholdView({ household }: { household: Household }) {
       <Card style={{ paddingVertical: 6 }}>
         {members.map((m, i) => (
           <View key={m.userId} style={[styles.member, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
-            <ProductAvatar name={m.displayName || '?'} state="frais" size={40} />
+            <ProductAvatar name={m.displayName || '?'} size={40} />
             <View style={styles.flex}>
               <Text variant="bodyStrong">{m.displayName || 'Sans nom'}{m.userId === me ? ' (toi)' : ''}</Text>
               <Text variant="label" tone="secondary">{m.role === 'admin' ? 'Administrateur' : 'Membre'}</Text>

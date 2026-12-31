@@ -81,7 +81,7 @@ export default function Courses() {
   };
 
   return (
-    <Screen thread={3}>
+    <Screen>
       <View style={styles.head}>
         <View style={styles.flex}>
           <Text variant="title1" accessibilityRole="header">Courses</Text>
@@ -165,7 +165,7 @@ export default function Courses() {
                   </Pressable>
                 )}
                 {r.checked && (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Ranger ${r.name} dans l’inventaire`} onPress={() => setStoring(r)} style={styles.remove}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Ranger ${r.name} au frigo`} onPress={() => setStoring(r)} style={styles.remove}>
                     <Archive size={18} color={colors.primaryText} />
                   </Pressable>
                 )}
@@ -182,7 +182,7 @@ export default function Courses() {
         <View style={{ gap: 10 }}>
           <Text variant="label" tone="secondary">Articles achetés : touche la boîte pour les ranger un par un avec leur date, ou range tout d’un coup avec des dates estimées.</Text>
           <Button
-            label={`Tout ranger dans l’inventaire (${checkedCount})`}
+            label={`Tout ranger au frigo (${checkedCount})`}
             onPress={() => {
               const done = (data ?? []).filter((r) => r.checked);
               for (const r of done) {
@@ -214,7 +214,7 @@ export default function Courses() {
           label="Scanner le ticket de caisse"
           variant="soft"
           icon={<ReceiptText size={18} color={colors.primaryText} />}
-          accessibilityHint="Ajoute tes achats à l’inventaire avec leurs prix, et les retire de la liste"
+          accessibilityHint="Ajoute tes achats au frigo avec leurs prix, et les retire de la liste"
           onPress={() => router.push({ pathname: '/scan', params: { onglet: 'ticket' } })}
         />
       )}

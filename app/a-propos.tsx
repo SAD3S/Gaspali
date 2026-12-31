@@ -1,9 +1,9 @@
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight, ExternalLink, Leaf, Mail } from 'lucide-react-native';
+import { ChevronRight, ExternalLink, Leaf, Mail } from 'lucide-react-native';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { Card, Screen, Text } from '@/components/ui';
+import { BackHeader, Card, Screen, Text } from '@/components/ui';
 import { APP_ENV, CONTACT_EMAIL } from '@/config';
 import { updateSettings } from '@/features/settings/settings';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -32,12 +32,7 @@ export default function APropos() {
   const { colors } = useTheme();
   return (
     <Screen>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text variant="title1" accessibilityRole="header" style={styles.flex}>À propos</Text>
-      </View>
+      <BackHeader title="À propos" />
 
       <View style={styles.brand}>
         <View style={[styles.logo, { backgroundColor: colors.primary }]}>

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { ChefHat, House, List, ScanBarcode, ShoppingCart, type LucideIcon } from 'lucide-react-native';
+import { ChefHat, House, Refrigerator, ScanBarcode, ShoppingCart, type LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -9,12 +9,12 @@ import { Text } from './ui/Text';
 
 const TABS: Record<string, { label: string; Icon: LucideIcon }> = {
   index: { label: 'Accueil', Icon: House },
-  inventaire: { label: 'Inventaire', Icon: List },
+  inventaire: { label: 'Frigo', Icon: Refrigerator },
   courses: { label: 'Courses', Icon: ShoppingCart },
-  recettes: { label: 'Recettes', Icon: ChefHat },
+  recettes: { label: 'Cuisine', Icon: ChefHat },
 };
 
-/** Barre du bas : Accueil · Inventaire · [Scan] · Courses · Recettes (paramètres : engrenage de l'accueil). */
+/** Barre du bas : Accueil · Frigo · [Scan] · Courses · Cuisine (paramètres : engrenage de l'accueil). */
 export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();

@@ -70,7 +70,7 @@ export function StoreSheet({ row, onClose, onStore }: Props) {
         />
         {!touched && <Text variant="label" tone="secondary">Date estimée selon le type de produit : ajuste-la si tu la connais.</Text>}
         <View style={{ gap: 8 }}>
-          <Button size="lg" label="Ajouter à l’inventaire" onPress={() => onStore(row, category, form, touched)} />
+          <Button size="lg" label="Ajouter au frigo" onPress={() => onStore(row, category, form, touched)} />
           <Button label="Annuler" variant="outline" onPress={onClose} />
         </View>
       </ScrollView>

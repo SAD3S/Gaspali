@@ -21,7 +21,7 @@ export function HouseholdNotifier() {
           const { title, body } = newsMessage(n, author);
           void notifyNow(title, body, '/courses').catch(() => {});
         }
-        if (news.finished) void notifyNow('Les courses sont faites', 'Toute la liste a été cochée. Pense à ranger les produits dans l’inventaire.', '/courses').catch(() => {});
+        if (news.finished) void notifyNow('Les courses sont faites', 'Toute la liste a été cochée. Pense à ranger les produits au frigo.', '/courses').catch(() => {});
       }),
     [members],
   );

@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { chooseImage, isOffImage } from '@/domain/productImage';
 import { useSettings } from '@/features/settings/settings';
-import { useProductImage } from '@/services/productImages';
 import { useTheme } from '@/theme/ThemeProvider';
-import type { FreshnessState } from '@/theme/tokens';
+import { AisleIcon } from './AisleIcon';
 import { Text } from './Text';
 
-/** « Blanc de poulet » → « Po » si `initials` n'est pas fourni : 2 premières lettres du nom. */
+/** « Camille » → « Ca » : 2 premières lettres du nom. */
 export function initialsOf(name: string): string {
   const clean = name.trim();
   return (clean.charAt(0).toUpperCase() + clean.charAt(1).toLowerCase()) || '?';
@@ -15,23 +14,20 @@ export function initialsOf(name: string): string {
 
 interface Props {
   name: string;
-  initials?: string;
+  /** Rayon du produit ; absent (membre du foyer) : initiales. */
+  category?: string;
   imageUri?: string;
-  state: FreshnessState;
   size?: number;
 }
 
-export function ProductAvatar({ name, initials, imageUri, state, size = 46 }: Props) {
-  const { freshness } = useTheme();
-  const s = freshness[state];
+/** Photo certaine du produit, sinon l'icône de son rayon. Toujours neutre : l'état est dit par le badge. */
+export function ProductAvatar({ name, category, imageUri, size = 46 }: Props) {
+  const { colors } = useTheme();
   const box = { width: size, height: size, borderRadius: size * 0.3 };
   const { offPhotos } = useSettings();
   // Photos qui n'ont pas pu s'afficher (prise sur l'autre téléphone du foyer, supprimée…).
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
-  // Photo trouvée d'après le nom : seulement sans photo à soi ni code-barres, et si l'option est active.
-  const hasOwn = !!imageUri && !isOffImage(imageUri) && !failed.has(imageUri);
-  const found = useProductImage(offPhotos && !hasOwn && !isOffImage(imageUri) ? name : null);
-  const uri = chooseImage(imageUri, found, offPhotos, failed);
+  const uri = chooseImage(imageUri, offPhotos, failed);
   if (uri) {
     // Photo d'emballage (Open Food Facts) : entière sur fond blanc ; photo prise au téléphone : plein cadre.
     const pack = isOffImage(uri);
@@ -41,10 +37,12 @@ export function ProductAvatar({ name, initials, imageUri, state, size = 46 }: Pr
     );
   }
   return (
-    <View style={[styles.box, box, { backgroundColor: s.bg }]} importantForAccessibility="no-hide-descendants">
-      <Text variant="bodyStrong" color={s.fg} style={{ fontFamily: 'BricolageGrotesque_700Bold', fontSize: size * 0.4 }}>
-        {initials ?? initialsOf(name)}
-      </Text>
+    <View style={[styles.box, box, { backgroundColor: category ? colors.surface2 : colors.primarySoft }]} importantForAccessibility="no-hide-descendants">
+      {category ? (
+        <AisleIcon category={category} size={size * 0.54} color={colors.primary} />
+      ) : (
+        <Text variant="bodyStrong" color={colors.primaryText} style={{ fontFamily: 'BricolageGrotesque_700Bold', fontSize: size * 0.4 }}>{initialsOf(name)}</Text>
+      )}
     </View>
   );
 }

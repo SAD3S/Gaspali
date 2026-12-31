@@ -1,32 +1,30 @@
 import { router } from 'expo-router';
-import { Bell, BellRing, CalendarDays, ChevronDown, ChevronRight, ChevronUp, Package, Refrigerator, Search, Settings, Snowflake, type LucideIcon } from 'lucide-react-native';
+import { BellRing, Search, Settings, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Pepin } from '@/components/brand/Pepin';
 import { Button, Card, ProductCard, Screen, Text, useSnackbar } from '@/components/ui';
-import type { Location } from '@/domain/categories';
-import { formatHeaderDate } from '@/domain/dates';
-import { expiryForecast } from '@/domain/inventory';
-import { formatTime } from '@/domain/notifications';
 import { addMeal, removeMeal } from '@/db/mealPlanRepo';
+import type { InventoryRow } from '@/db/schema';
+import { formatHeaderDate } from '@/domain/dates';
+import { expiryForecast, type Item } from '@/domain/inventory';
+import { formatTime } from '@/domain/notifications';
 import { dayKey, type Slot } from '@/domain/planner';
-import { fridgeSituation, situationMessage } from '@/domain/situation';
-import { formatEuros } from '@/domain/stats';
+import { savedNames, type Suggestion } from '@/domain/recipeEngine';
+import { fridgeSituation, situationMessage, type Situation, type SituationLevel } from '@/domain/situation';
+import { useMembers } from '@/features/account/hooks';
+import { ChallengeCard } from '@/features/achievements/ChallengeCard';
+import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory } from '@/features/inventory/hooks';
-import { usePlan, useRecipesById, useReservations, useSuggestions } from '@/features/recipes/hooks';
-import { suggestionSummary, type Suggestion } from '@/domain/recipeEngine';
-import { useMembers } from '@/features/account/hooks';
-import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { WeekStrip } from '@/features/inventory/WeekStrip';
+import { usePlan, useRecipesById, useReservations, useSuggestions } from '@/features/recipes/hooks';
+import { MissingLine } from '@/features/recipes/MissingLine';
+import { RecipeVisual } from '@/features/recipes/RecipeCard';
 import { updateSettings, useSettings } from '@/features/settings/settings';
 import { getPermission, notificationsSupported, requestPermission, type PermissionState } from '@/services/notifications';
-import { RecipeVisual } from '@/features/recipes/RecipeCard';
-import { Pepin } from '@/components/brand/Pepin';
-import { ChallengeCard } from '@/features/achievements/ChallengeCard';
 import { useTheme } from '@/theme/ThemeProvider';
-import { radius } from '@/theme/tokens';
-
-const MONTHS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+import { fonts } from '@/theme/tokens';
 
 /** Proposition d'activer les rappels, au bon moment (dès qu'il y a des produits), une seule fois. */
 function NotificationPrompt({ hasItems }: { hasItems: boolean }) {
@@ -70,242 +68,177 @@ function NotificationPrompt({ hasItems }: { hasItems: boolean }) {
   );
 }
 
-/**
- * Le repas du moment : ce qui est prévu ce midi ou ce soir ; sinon une idée anti-gaspi à planifier
- * en un geste ; sinon un accès à la semaine.
- */
-function TodayCard({ idea }: { idea: Suggestion | null }) {
+/** Bouton de la carte d'état : le geste qui fait avancer, un seul. */
+const STATE_ACTION: Partial<Record<SituationLevel, { label: string; go: () => void }>> = {
+  vide: { label: 'Scanner un produit', go: () => router.push('/scan') },
+  danger: { label: 'Faire le tri', go: () => router.push('/tri') },
+  verifier: { label: 'Faire le tri', go: () => router.push('/tri') },
+  dates: { label: 'Confirmer les dates', go: () => router.push('/verifier') },
+};
+
+/** Première carte : l'état du frigo, dans l'ordre dépassé, inconnu, à finir, tranquille. */
+function StateCard({ situation }: { situation: Situation<Item & { row: InventoryRow }> }) {
+  const { colors, freshness } = useTheme();
+  const reservations = useReservations();
+  const { level } = situation;
+  const message = situationMessage(situation);
+  const action = STATE_ACTION[level];
+  const finishing = situation.toFinish.slice(0, 3);
+  const calm = level === 'tranquille' || level === 'vide' || level === 'dates';
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={styles.stateHead}>
+        <Pepin size={64} mood={level === 'danger' || level === 'verifier' ? 'oups' : 'sourire'} />
+        <View style={styles.flex}>
+          <Text variant="title2" accessibilityRole="header" color={level === 'danger' ? freshness.perime.fg : colors.text}>{message.title}</Text>
+          <Text variant="body" tone="secondary">{message.text}</Text>
+        </View>
+      </View>
+      {action && <Button label={action.label} variant={level === 'dates' ? 'soft' : 'primary'} onPress={action.go} />}
+      {!calm && finishing.length > 0 && level !== 'finir' && <Text variant="overline" tone="secondary">À finir aussi</Text>}
+      {finishing.map(({ item, freshness: f }) => (
+        <ProductCard
+          key={item.id}
+          variant="row"
+          name={item.name}
+          category={item.category}
+          imageUri={item.row.imageUrl ?? undefined}
+          subtitle={itemSubtitle(item, reservations.get(item.id))}
+          state={f.state}
+          badgeLabel={f.label}
+          onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
+        />
+      ))}
+      {situation.toFinish.length > 3 && (
+        <Pressable accessibilityRole="link" onPress={() => router.navigate('/inventaire')} style={styles.more}>
+          <Text variant="label" tone="primary" style={styles.bold}>Et {situation.toFinish.length - 3} autre{situation.toFinish.length > 4 ? 's' : ''}</Text>
+        </Pressable>
+      )}
+    </Card>
+  );
+}
+
+/** Ce midi ou ce soir : le repas prévu ; sinon l'idée qui sauve le plus, à prévoir en une touche. */
+function TonightCard({ idea }: { idea: Suggestion | null }) {
   const { colors } = useTheme();
   const snackbar = useSnackbar();
   const plan = usePlan();
   const byId = useRecipesById();
+  const suggestions = useSuggestions();
   const members = useMembers();
   const now = new Date();
   const today = dayKey(now);
   // Le midi reste affiché jusqu'à 15 h, ensuite on montre le soir.
   const slot: Slot = now.getHours() < 15 ? 'midi' : 'soir';
-  const moment = slot === 'midi' ? 'ce midi' : 'ce soir';
   const meal = plan
     .filter((e) => e.date === today && !e.done && byId.has(e.recipeId) && (e.slot === 'soir' || now.getHours() < 15))
     .sort((a, b) => (a.slot === b.slot ? 0 : a.slot === 'midi' ? -1 : 1))[0];
-  const recipe = meal ? byId.get(meal.recipeId) : undefined;
-  const slotTaken = plan.some((e) => e.date === today && e.slot === slot);
-
-  if (meal && recipe) {
-    return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Au menu ${meal.slot === 'midi' ? 'ce midi' : 'ce soir'} : ${recipe.title}, ${meal.servings} personnes`}
-        onPress={() => router.push({ pathname: '/recettes/[id]', params: { id: recipe.id, plan: meal.id, portions: String(meal.servings) } })}
-      >
-        <Card style={styles.menuRow}>
-          <RecipeVisual recipe={recipe} size={52} rounded={14} />
-          <View style={{ flex: 1 }}>
-            <Text variant="overline" tone="secondary">Au menu {meal.slot === 'midi' ? 'ce midi' : 'ce soir'}</Text>
-            <Text variant="bodyStrong" numberOfLines={1}>{recipe.title}</Text>
-            <Text variant="label" tone="secondary">{meal.servings} pers. · {recipe.minutes} min</Text>
-          </View>
-          <ChevronRight size={20} color={colors.textSecondary} />
-        </Card>
-      </Pressable>
-    );
-  }
-
-  if (idea) {
-    return (
-      <Card tone="primary" style={{ gap: 8 }}>
-        <Text variant="overline" tone="onPrimary" style={{ opacity: 0.85 }}>Idée pour {moment}</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/recettes/[id]', params: { id: idea.recipe.id } })} style={styles.menuRow}>
-          <View style={{ flex: 1 }}>
-            <Text variant="title2" tone="onPrimary">{idea.recipe.title}</Text>
-            <Text variant="body" tone="onPrimary">{idea.recipe.minutes} min · {suggestionSummary(idea)}</Text>
-          </View>
-          <ChevronRight size={20} color={colors.onPrimary} />
-        </Pressable>
-        <View style={styles.ideaActions}>
-          {!slotTaken && (
-            <Button
-              label={`Prévoir pour ${moment}`}
-              variant="onPrimary"
-              style={styles.recipeBtn}
-              onPress={() => {
-                const id = addMeal(today, slot, idea.recipe.id, Math.max(2, members.length));
-                snackbar.show(`${idea.recipe.title} : ${moment}`, () => removeMeal(id));
-              }}
-            />
-          )}
-          <Pressable accessibilityRole="link" onPress={() => router.navigate({ pathname: '/recettes', params: { vue: 'semaine' } })} hitSlop={10} style={styles.otherIdeas}>
-            <Text variant="label" tone="onPrimary" style={styles.bold}>Ma semaine</Text>
-          </Pressable>
-        </View>
-      </Card>
-    );
-  }
+  const recipe = meal ? byId.get(meal.recipeId)! : idea?.recipe;
+  if (!recipe) return null;
+  const moment = (meal?.slot ?? slot) === 'midi' ? 'Ce midi' : 'Ce soir';
+  const suggestion = meal ? suggestions.find((s) => s.recipe.id === recipe.id) : idea;
+  const saved = suggestion ? savedNames(suggestion).slice(0, 3) : [];
+  const servings = meal?.servings ?? Math.max(2, members.length);
 
   return (
-    <Pressable accessibilityRole="button" onPress={() => router.navigate({ pathname: '/recettes', params: { vue: 'semaine' } })}>
-      <Card style={styles.menuRow}>
-        <View style={[styles.promptIcon, { backgroundColor: colors.primarySoft }]}>
-          <CalendarDays size={22} color={colors.primaryText} />
+    <Card style={{ gap: 12 }}>
+      <Text variant="overline" tone="secondary">{moment}{meal ? ' · au menu' : ''}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${moment} : ${recipe.title}, ${recipe.minutes} minutes`}
+        onPress={() => router.push({ pathname: '/recettes/[id]', params: { id: recipe.id, portions: String(servings), ...(meal ? { plan: meal.id } : {}) } })}
+        style={styles.tonight}
+      >
+        <RecipeVisual recipe={recipe} size={72} rounded={18} />
+        <View style={styles.flex}>
+          <Text variant="title2" numberOfLines={2}>{recipe.title}</Text>
+          <Text variant="label" tone="secondary">{recipe.minutes} min · {servings} pers.</Text>
+          {saved.length > 0 && <Text variant="label" tone="primary" style={styles.bold} numberOfLines={1}>Sauve {saved.join(', ').toLowerCase()}</Text>}
         </View>
-        <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong">Ma semaine</Text>
-          <Text variant="label" tone="secondary">Prévois tes repas avec ce qui est dans ton frigo</Text>
+      </Pressable>
+      {suggestion && <MissingLine suggestion={suggestion} servings={servings} />}
+      {meal ? (
+        <Button label="Cuisiner" onPress={() => router.push({ pathname: '/recettes/[id]', params: { id: recipe.id, plan: meal.id, portions: String(meal.servings) } })} />
+      ) : (
+        <View style={styles.tonightActions}>
+          <Button
+            label="Je la prévois"
+            variant="soft"
+            style={styles.flex}
+            onPress={() => {
+              const id = addMeal(today, slot, recipe.id, servings);
+              snackbar.show(`${recipe.title} : ${moment.toLowerCase()}`, () => removeMeal(id));
+            }}
+          />
+          <Button label="Autres idées" variant="outline" style={styles.flex} onPress={() => router.navigate('/recettes')} />
         </View>
-        <ChevronRight size={20} color={colors.textSecondary} />
-      </Card>
-    </Pressable>
+      )}
+    </Card>
   );
 }
 
+/** Un vrai repas : pas un dessert ni un goûter proposé pour ce soir. */
+const MEALS = new Set(['plat', 'soupe', 'salade', 'entree']);
+
+/** Accueil : une chose à faire d'abord, le repas du soir, la semaine, les progrès. Dans cet ordre. */
 export default function Accueil() {
-  const { colors, freshness } = useTheme();
   const today = new Date();
   const items = useInventory();
   const suggestions = useSuggestions();
-  const reservations = useReservations();
-  // Recette du jour : la mieux classée, si elle sauve au moins un produit qui périme bientôt.
-  // Une recette déjà au planning n'est pas reproposée.
+  // L'idée du soir : la mieux classée qui sauve un produit pressé, hors recettes déjà prévues.
   const plan = usePlan();
   const planned = new Set(plan.filter((e) => !e.done && e.date >= dayKey(today)).map((e) => e.recipeId));
-  const idea = suggestions.find((sg) => sg.urgentUsed + sg.soonUsed > 0 && !planned.has(sg.recipe.id)) ?? null;
+  const idea = suggestions.find((sg) => MEALS.has(sg.recipe.kind) && sg.urgentUsed + sg.soonUsed > 0 && !planned.has(sg.recipe.id)) ?? null;
   const situation = fridgeSituation(items, today);
-  const urgent = [...situation.toFinish, ...situation.soon].slice(0, 3);
   const forecast = expiryForecast(items, today);
-  // Rappel du bilan du mois précédent : les 5 premiers jours, tant qu'il n'a pas été ouvert.
-  const { recapSeen } = useSettings();
-  const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-  const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
-  const toCheck = situation.undated.length;
-  const toSort = situation.danger.length + situation.toCheck.length;
-  const alerts = situation.attention;
-  const message = situationMessage(situation);
+  const calmEnough = situation.level !== 'danger' && situation.level !== 'verifier';
 
   return (
-    <Screen>
+    <Screen thread={1}>
       <View style={styles.header}>
-        <View>
+        <View style={styles.flex}>
           <Text variant="label" tone="secondary">{formatHeaderDate(today)}</Text>
           <Text variant="title1" accessibilityRole="header">Bonjour !</Text>
         </View>
-        <View style={styles.headerActions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Rechercher un produit, une recette ou un article"
-            onPress={() => router.push('/recherche')}
-            style={[styles.bell, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Search size={22} color={colors.text} />
-          </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={alerts ? `Alertes : ${alerts} produit${alerts > 1 ? 's' : ''} à traiter` : 'Alertes'}
-          onPress={() => router.push('/alertes')}
-          style={[styles.bell, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <Bell size={22} color={colors.text} />
-          {alerts > 0 && <View style={[styles.dot, { backgroundColor: colors.urgent, borderColor: colors.surface }]} />}
-        </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Paramètres"
-            onPress={() => router.push('/plus')}
-            style={[styles.bell, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Settings size={22} color={colors.text} />
-          </Pressable>
-        </View>
+        <IconButton Icon={Search} label="Rechercher un produit, une recette ou un article" onPress={() => router.push('/recherche')} />
+        <IconButton Icon={Settings} label="Paramètres" onPress={() => router.push('/plus')} />
       </View>
 
-      <Card>
-        <View style={styles.cardHead}>
-          <Text variant="title2" accessibilityRole="header">À consommer vite</Text>
-          <Pressable accessibilityRole="link" onPress={() => router.navigate('/inventaire')} hitSlop={12}>
-            <Text variant="label" tone="primary" style={styles.bold}>Tout voir</Text>
-          </Pressable>
-        </View>
-        {toSort > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => router.push('/tri')} style={[styles.sortBanner, { backgroundColor: freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].bg }]}>
-            <Pepin size={48} mood="oups" />
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong" color={freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].fg}>{message.title}</Text>
-              <Text variant="label">{message.text}</Text>
-            </View>
-            <ChevronRight size={20} color={colors.text} />
-          </Pressable>
-        )}
-        <WeekStrip days={forecast} onSelect={(jour) => router.push({ pathname: '/alertes', params: { jour } })} />
-        <FreezeTip items={items} />
-        {urgent.map(({ item, freshness: f }) => (
-          <ProductCard
-            key={item.id}
-            variant="row"
-            name={item.name}
-            imageUri={item.row.imageUrl ?? undefined}
-            subtitle={itemSubtitle(item, reservations.get(item.id))}
-            state={f.state}
-            badgeLabel={f.label}
-            onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
-          />
-        ))}
-        {toCheck > 0 && (
-          <Pressable accessibilityRole="link" onPress={() => router.push('/verifier')} hitSlop={6} style={styles.toCheck}>
-            <Text variant="label" tone="primary" style={styles.bold}>
-              {toCheck} date{toCheck > 1 ? 's' : ''} estimée{toCheck > 1 ? 's' : ''} à vérifier ›
-            </Text>
-          </Pressable>
-        )}
-        {urgent.length === 0 && toSort === 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
-            <Pepin size={64} mood={situation.level === 'tranquille' ? 'joie' : 'sourire'} />
-            <Text variant="body" tone="secondary" style={{ flex: 1 }}>
-              {message.text}
-            </Text>
-          </View>
-        )}
-      </Card>
-
-      <NotificationPrompt hasItems={items.length > 0} />
-
-      <TodayCard idea={idea} />
-
-      {today.getDate() <= 5 && recapSeen !== lastMonthKey && (
-        <Pressable accessibilityRole="button" onPress={() => router.push('/progres')}>
-          <Card tone="primary" style={styles.menuRow}>
-            <Pepin size={48} mood="joie" />
-            <View style={{ flex: 1 }}>
-              <Text variant="bodyStrong" tone="onPrimary">Ton bilan de {MONTHS_FR[(today.getMonth() + 11) % 12]} est prêt</Text>
-              <Text variant="label" tone="onPrimary">Ce que tu as sauvé, et pourquoi le reste s’est perdu</Text>
-            </View>
-            <ChevronRight size={20} color={colors.onPrimary} />
-          </Card>
-        </Pressable>
+      <StateCard situation={situation} />
+      {/* Une seule demande à la fois : pas de proposition tant qu'il y a un tri à faire. */}
+      {calmEnough && <FreezeTip items={items} />}
+      {calmEnough && <NotificationPrompt hasItems={items.length > 0} />}
+      <TonightCard idea={idea} />
+      {items.length > 0 && (
+        <Card style={{ gap: 8 }}>
+          <Text variant="bodyStrong" accessibilityRole="header">Tes 7 prochains jours</Text>
+          <WeekStrip days={forecast} onSelect={(jour) => router.navigate({ pathname: '/inventaire', params: { jour } })} />
+        </Card>
       )}
-
-      <ChallengeCard />
+      {items.length > 0 && <ChallengeCard />}
     </Screen>
   );
 }
 
+function IconButton({ Icon, label, onPress }: { Icon: LucideIcon; label: string; onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.iconBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <Icon size={22} color={colors.text} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerActions: { flexDirection: 'row', gap: 10 },
-  bell: { width: 48, height: 48, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  dot: { position: 'absolute', top: 10, right: 11, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
-  cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  bold: { fontFamily: 'DMSans_700Bold' },
-  sortBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 12 },
-  toCheck: { minHeight: 36, justifyContent: 'center' },
-  tiles: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, borderWidth: 1, borderRadius: radius.tile, padding: 14, gap: 4 },
-  tileCount: { marginTop: 8 },
-  recipeBtn: { alignSelf: 'flex-start', marginTop: 8 },
-  ideaActions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  otherIdeas: { marginTop: 8, minHeight: 44, justifyContent: 'center' },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
+  flex: { flex: 1 },
+  bold: { fontFamily: fonts.bodyBold },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  iconBtn: { width: 48, height: 48, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  stateHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  more: { minHeight: 36, justifyContent: 'center' },
+  tonight: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  tonightActions: { flexDirection: 'row', gap: 10 },
   promptHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   promptIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   promptActions: { flexDirection: 'row', gap: 10 },
-  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
 });

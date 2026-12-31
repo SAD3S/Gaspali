@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { ChevronLeft, Download, ExternalLink, ShieldCheck, Trash2, Upload } from 'lucide-react-native';
+import { Download, ExternalLink, ShieldCheck, Trash2, Upload } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Card, Screen, showDialog, Text, useSnackbar } from '@/components/ui';
+import { BackHeader, Button, Card, Screen, showDialog, Text, useSnackbar } from '@/components/ui';
 import { CONTACT_EMAIL, PRIVACY_URL } from '@/config';
 import { privacySections, PRIVACY_UPDATED } from '@/data/privacy';
 import { wipeLocalData } from '@/db/reset';
@@ -43,12 +43,7 @@ export default function Confidentialite() {
 
   return (
     <Screen>
-      <View style={styles.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <ChevronLeft size={22} color={colors.text} />
-        </Pressable>
-        <Text variant="title1" accessibilityRole="header" style={styles.flex} numberOfLines={1}>Confidentialité</Text>
-      </View>
+      <BackHeader title="Confidentialité" />
 
       <Card style={{ gap: 10 }}>
         <View style={styles.row}>

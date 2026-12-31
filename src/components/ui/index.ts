@@ -3,6 +3,7 @@ export { Button } from './Button';
 export { Card } from './Card';
 export { Chip } from './Chip';
 export { FreshnessBadge } from './FreshnessBadge';
+export { AisleIcon } from './AisleIcon';
 export { ProductAvatar, initialsOf } from './ProductAvatar';
 export { ProductCard } from './ProductCard';
 export { BottomSheet, Sheet } from './BottomSheet';

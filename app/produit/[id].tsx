@@ -145,7 +145,7 @@ export default function Produit() {
               ])
             }
           >
-            <ProductAvatar name={item.name} state={f.state} size={64} imageUri={item.row.imageUrl ?? undefined} />
+            <ProductAvatar name={item.name} category={item.category} size={64} imageUri={item.row.imageUrl ?? undefined} />
             <View style={[styles.photoBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Camera size={14} color={colors.text} />
             </View>
