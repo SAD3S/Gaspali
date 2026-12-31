@@ -14,6 +14,7 @@ import { savedNames, type Suggestion } from '@/domain/recipeEngine';
 import { fridgeSituation, situationMessage, type Situation, type SituationLevel } from '@/domain/situation';
 import { useMembers } from '@/features/account/hooks';
 import { ChallengeCard } from '@/features/achievements/ChallengeCard';
+import { useProgress } from '@/features/achievements/hooks';
 import { WeekDots } from '@/features/achievements/WeekDots';
 import { FreezeTip } from '@/features/inventory/FreezeTip';
 import { itemSubtitle } from '@/features/inventory/format';
@@ -193,6 +194,8 @@ const MEALS = new Set(['plat', 'soupe', 'salade', 'entree']);
 export default function Accueil() {
   const today = new Date();
   const items = useInventory();
+  // Un frigo vide, c'est souvent qu'on a tout fini : l'arbre et la semaine restent affichés.
+  const { started } = useProgress();
   const suggestions = useSuggestions();
   // L'idée du soir : la mieux classée qui sauve un produit pressé, hors recettes déjà prévues.
   const plan = usePlan();
@@ -213,13 +216,13 @@ export default function Accueil() {
         <IconButton Icon={Settings} label="Paramètres" onPress={() => router.push('/plus')} />
       </View>
 
-      {items.length > 0 && <WeekDots />}
+      {started && <WeekDots />}
       <StateCard situation={situation} />
       {/* Une seule demande à la fois : pas de proposition tant qu'il y a un tri à faire. */}
       {calmEnough && <FreezeTip items={items} />}
       {calmEnough && <NotificationPrompt hasItems={items.length > 0} />}
       <TonightCard idea={idea} />
-      {items.length > 0 && <ChallengeCard />}
+      {started && <ChallengeCard />}
       {items.length > 0 && (
         <Card style={{ gap: 8 }}>
           <Text variant="bodyStrong" accessibilityRole="header">Tes 7 prochains jours</Text>

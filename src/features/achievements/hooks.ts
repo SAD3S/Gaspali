@@ -14,6 +14,8 @@ export interface ProgressData {
   /** Les 6 derniers mois, le mois en cours en dernier. */
   months: MonthProgress[];
   overdue: Overdue[];
+  /** Au moins un geste a été noté un jour, même si le frigo est vide aujourd'hui. */
+  started: boolean;
   /** L'historique est chargé (avant : tout vaut zéro). */
   ready: boolean;
 }
@@ -41,6 +43,7 @@ export function useProgress(): ProgressData {
       unlocked: badges.filter((b) => b.unlocked).length,
       months: monthlyProgress(acts, overdue, 6, now),
       overdue,
+      started: acts.length > 0 || added > 0,
       ready: updatedAt !== undefined,
     };
   }, [acts, added, items, plan, personal, hour, updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
