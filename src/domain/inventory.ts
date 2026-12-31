@@ -1,5 +1,5 @@
 import { addDays, daysBetween, startOfDay } from './dates';
-import { computeFreshness, urgencyRank, type DateType, type Freshness } from './freshness';
+import { assess, urgencyRank, type DateType, type Freshness } from './freshness';
 import { defaultShelfDays, getCategory, type Location } from './categories';
 import { roundForUnit } from './quantity';
 
@@ -15,6 +15,8 @@ export interface Item {
   location: Location;
   dateType: DateType;
   expiresAt: Date;
+  /** Date devinée par l'app, pas encore confirmée. */
+  expiryEstimated?: boolean;
   addedAt: Date;
   openedAt: Date | null;
   status: ItemStatus;
@@ -49,7 +51,7 @@ export function queryInventory<T extends Item>(
     .filter((i) => i.status === 'en_stock')
     .filter((i) => location === 'tout' || i.location === location)
     .filter((i) => !q || normalizeText(i.name).includes(q))
-    .map((item) => ({ item, freshness: computeFreshness(item.expiresAt, item.dateType, today) }));
+    .map((item) => ({ item, freshness: assess(item, today) }));
 
   const byName = (a: ItemWithFreshness<T>, b: ItemWithFreshness<T>) =>
     collator ? collator.compare(a.item.name, b.item.name) : a.item.name.localeCompare(b.item.name);
@@ -93,7 +95,8 @@ export function freezerExtension(item: Item, today: Date = new Date()): { expire
   // Un produit décongelé ne se recongèle pas : la date reste courte.
   if (item.thawedAt) return null;
   // DLC dépassée : congeler ne rend pas un produit à nouveau consommable.
-  if (item.dateType === 'DLC' && item.expiresAt < startOfDay(today)) return null;
+  // Même chose pour une date devinée dépassée ou un produit ouvert depuis trop longtemps.
+  if (!assess(item, today).usableInRecipes) return null;
   const days = getCategory(item.category).freezerDays;
   if (!days) return null;
   const expiresAt = addDays(today, days);
@@ -108,7 +111,7 @@ export function freezerExtension(item: Item, today: Date = new Date()): { expire
 export function freezeCandidates<T extends Item>(items: T[], today: Date = new Date()): { item: T; days: number; daysLeft: number }[] {
   return items
     .filter((i) => i.status === 'en_stock')
-    .map((item) => ({ item, ext: freezerExtension(item, today), f: computeFreshness(item.expiresAt, item.dateType, today) }))
+    .map((item) => ({ item, ext: freezerExtension(item, today), f: assess(item, today) }))
     .filter(({ ext, f }) => ext && f.state === 'urgent' && f.daysLeft >= 0)
     .sort((a, b) => a.f.daysLeft - b.f.daysLeft)
     .map(({ item, ext, f }) => ({ item, days: ext!.days, daysLeft: f.daysLeft }));
@@ -184,13 +187,16 @@ export interface DayForecast<T extends Item = Item> {
   date: Date;
   /** « Auj. », « Dem. », « Dim. » */
   short: string;
-  /** Produits qui arrivent à date ce jour-là (aujourd'hui : aussi ceux déjà dépassés). */
+  /** Produits qui arrivent à date ce jour-là. */
   items: T[];
 }
 
 const WEEKDAYS_SHORT = ['Dim.', 'Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.'];
 
-/** « Météo du frigo » : ce qui arrive à date chacun des `days` prochains jours (hors congélateur). */
+/**
+ * « Météo du frigo » : ce qui arrive à date chacun des `days` prochains jours (hors congélateur).
+ * Les produits dépassés ou sans date connue n'y sont pas : ils se traitent dans le tri.
+ */
 export function expiryForecast<T extends Item>(items: T[], today: Date = new Date(), days = 7): DayForecast<T>[] {
   const start = startOfDay(today);
   const out = Array.from({ length: days }, (_, i) => {
@@ -201,8 +207,8 @@ export function expiryForecast<T extends Item>(items: T[], today: Date = new Dat
   for (const item of items) {
     if (item.status !== 'en_stock' || item.location === 'congelo') continue;
     const d = daysBetween(start, item.expiresAt);
-    if (d >= days) continue;
-    out[Math.max(0, d)]!.items.push(item);
+    if (d < 0 || d >= days || assess(item, start).state === 'a_verifier') continue;
+    out[d]!.items.push(item);
   }
   return out;
 }

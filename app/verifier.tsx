@@ -8,7 +8,7 @@ import { CalendarSheet } from '@/components/ui/CalendarSheet';
 import { updateItem } from '@/db/inventoryRepo';
 import { LOCATION_LABELS } from '@/domain/categories';
 import { daysBetween, formatLongDate, relativeDayLabel } from '@/domain/dates';
-import { computeFreshness } from '@/domain/freshness';
+import { assess, needsDate } from '@/domain/freshness';
 import { useInventory } from '@/features/inventory/hooks';
 import { useTheme } from '@/theme/ThemeProvider';
 import { MIN_TOUCH } from '@/theme/tokens';
@@ -23,7 +23,7 @@ export default function Verifier() {
   const items = useInventory();
   const [editing, setEditing] = useState<{ id: string; name: string; date: Date } | null>(null);
   const list = useMemo(
-    () => items.filter((i) => i.status === 'en_stock' && i.row.expiryEstimated).sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime()),
+    () => items.filter((i) => i.status === 'en_stock' && needsDate(i)).sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime()),
     [items],
   );
   const today = new Date();
@@ -42,10 +42,10 @@ export default function Verifier() {
       ) : (
         <>
           <Text variant="body" tone="secondary">
-            Ces dates ont été estimées selon le type de produit. Regarde l’emballage : un geste par produit, et les alertes seront justes.
+            Seulement les produits où la vraie date change quelque chose. Regarde l’emballage : les alertes seront justes.
           </Text>
           {list.map((i) => {
-            const f = computeFreshness(i.expiresAt, i.dateType, today);
+            const f = assess(i, today);
             return (
               <Card key={i.id} style={{ gap: 10 }}>
                 <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/produit/[id]', params: { id: i.id } })} style={styles.row}>
@@ -58,7 +58,7 @@ export default function Verifier() {
                   </View>
                 </Pressable>
                 <View style={styles.actions}>
-                  <Pressable
+                  {f.reason === null && <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${i.name} : c’est la bonne date`}
                     onPress={() => {
@@ -69,7 +69,7 @@ export default function Verifier() {
                   >
                     <Check size={18} color={colors.primaryText} />
                     <Text variant="label" tone="primary" style={styles.bold}>Bonne date</Text>
-                  </Pressable>
+                  </Pressable>}
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`${i.name} : changer la date`}
@@ -77,7 +77,7 @@ export default function Verifier() {
                     style={[styles.action, { backgroundColor: colors.surface2 }]}
                   >
                     <Calendar size={18} color={colors.text} />
-                    <Text variant="label" style={styles.bold}>Changer</Text>
+                    <Text variant="label" style={styles.bold}>{f.reason === null ? 'Changer' : 'Indiquer la date'}</Text>
                   </Pressable>
                 </View>
               </Card>

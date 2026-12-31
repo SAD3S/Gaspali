@@ -1,4 +1,4 @@
-import { computeFreshness, type DateType } from '@/domain/freshness';
+import { assess, isUnsafe, type DateType, type FreshnessInput } from '@/domain/freshness';
 import type { FreshnessState } from '@/theme/tokens';
 import { normalizeText } from '@/domain/inventory';
 
@@ -8,9 +8,21 @@ import { normalizeText } from '@/domain/inventory';
  */
 export interface WidgetSnapshot {
   version: 1;
-  items: { name: string; expiresAt: string; dateType: DateType }[];
+  items: SnapshotItem[];
   shopping: { name: string; detail: string | null }[];
   shoppingTotal: number;
+}
+
+interface SnapshotItem {
+  name: string;
+  expiresAt: string;
+  dateType: DateType;
+  /** Absents des anciens enregistrements. */
+  estimated?: boolean;
+  category?: string;
+  location?: FreshnessInput['location'];
+  openedAt?: string | null;
+  thawed?: boolean;
 }
 
 export const WIDGET_SNAPSHOT_KEY = 'gaspalli.widget.snapshot';
@@ -20,10 +32,8 @@ export function emptySnapshot(): WidgetSnapshot {
   return { version: 1, items: [], shopping: [], shoppingTotal: 0 };
 }
 
-interface ItemLike {
+interface ItemLike extends FreshnessInput {
   name: string;
-  expiresAt: Date;
-  dateType: DateType;
   status?: string;
 }
 interface ShoppingLike {
@@ -39,8 +49,11 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).repla
 export function buildSnapshot(items: ItemLike[], shopping: ShoppingLike[]): WidgetSnapshot {
   const soonest = [...items]
     .sort((a, b) => a.expiresAt.getTime() - b.expiresAt.getTime())
-    .slice(0, 30)
-    .map((i) => ({ name: i.name, expiresAt: i.expiresAt.toISOString(), dateType: i.dateType }));
+    .slice(0, 60)
+    .map((i) => ({
+      name: i.name, expiresAt: i.expiresAt.toISOString(), dateType: i.dateType, estimated: !!i.expiryEstimated,
+      category: i.category, location: i.location, openedAt: i.openedAt?.toISOString() ?? null, thawed: !!i.thawedAt,
+    }));
   const open = shopping
     .filter((s) => !s.checked)
     .sort((a, b) => a.aisle.localeCompare(b.aisle, 'fr') || normalizeText(a.name).localeCompare(normalizeText(b.name)));
@@ -61,12 +74,30 @@ export interface UrgentRow {
   state: FreshnessState;
 }
 
-/** Produits à consommer vite (urgent, bientôt, périmé, à vérifier), du plus pressé au moins pressé. */
+function evaluate(snapshot: WidgetSnapshot, today: Date) {
+  return snapshot.items.map((i) => ({
+    name: i.name,
+    f: assess(
+      {
+        expiresAt: new Date(i.expiresAt), dateType: i.dateType, expiryEstimated: i.estimated, category: i.category,
+        location: i.location, openedAt: i.openedAt ? new Date(i.openedAt) : null, thawedAt: i.thawed ? today : null,
+      },
+      today,
+    ),
+  }));
+}
+
+/** Produits à finir dans les 5 jours, du plus pressé au moins pressé. Jamais un produit à risque. */
 export function urgentRows(snapshot: WidgetSnapshot, today: Date = new Date()): UrgentRow[] {
-  return snapshot.items
-    .map((i) => ({ name: i.name, f: computeFreshness(new Date(i.expiresAt), i.dateType, today) }))
-    .filter(({ f }) => f.state !== 'frais')
+  return evaluate(snapshot, today)
+    .filter(({ f }) => f.state === 'urgent' || f.state === 'bientot')
     .map(({ name, f }) => ({ name, label: f.label, state: f.state }));
+}
+
+/** Produits dépassés, douteux ou sans date : annoncés à part, « à trier ». */
+export function toSortCount(snapshot: WidgetSnapshot, today: Date = new Date()): { total: number; unsafe: number } {
+  const list = evaluate(snapshot, today).filter(({ f }) => f.state === 'perime' || f.state === 'a_verifier');
+  return { total: list.length, unsafe: list.filter(({ f }) => isUnsafe(f)).length };
 }
 
 export function parseSnapshot(raw: string | null): WidgetSnapshot {

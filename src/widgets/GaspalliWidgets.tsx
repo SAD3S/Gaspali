@@ -3,7 +3,7 @@ import type { HexColor } from 'react-native-android-widget';
 import { pepinSvg } from '@/components/brand/pepinSvg';
 import type { PepinMood } from '@/components/brand/Pepin';
 import { palettes } from '@/theme/tokens';
-import { urgentRows, type WidgetSnapshot } from './snapshot';
+import { toSortCount, urgentRows, type WidgetSnapshot } from './snapshot';
 
 /** Noms des widgets déclarés dans app.config.ts (plugin react-native-android-widget). */
 export const URGENT_WIDGET = 'AConsommerVite';
@@ -70,13 +70,23 @@ function urgentColor(mode: Mode, state: string): string {
 
 function Urgent({ snapshot, mode, today }: { snapshot: WidgetSnapshot; mode: Mode; today: Date }) {
   const rows = urgentRows(snapshot, today);
+  const sort = toSortCount(snapshot, today);
   const uri = 'gaspalli://inventaire';
   return (
-    <Frame mode={mode} title="À consommer vite" subtitle={rows.length ? String(rows.length) : ''} uri={uri} mood={rows.some((r) => r.state === 'urgent' || r.state === 'perime') ? 'oups' : 'sourire'}>
-      {rows.length === 0 ? (
-        <Empty mode={mode} text="Rien d’urgent. Bravo !" />
+    <Frame mode={mode} title="À consommer vite" subtitle={rows.length ? String(rows.length) : ''} uri={uri} mood={sort.unsafe || rows.some((r) => r.state === 'urgent') ? 'oups' : 'sourire'}>
+      {rows.length === 0 && sort.total === 0 ? (
+        <Empty mode={mode} text="Rien ne presse." />
       ) : (
         <ListWidget style={{ height: 'match_parent', width: 'match_parent' }}>
+          {sort.total > 0 ? (
+            <Row
+              mode={mode}
+              name={`${sort.total} à trier`}
+              detail={sort.unsafe ? 'Ne pas manger sans vérifier' : 'À vérifier'}
+              detailColor={urgentColor(mode, sort.unsafe ? 'perime' : 'a_verifier')}
+              uri={uri}
+            />
+          ) : null}
           {rows.map((r, i) => (
             <Row key={i} mode={mode} name={r.name} detail={r.label} detailColor={urgentColor(mode, r.state)} uri={uri} />
           ))}

@@ -1,6 +1,6 @@
 import { addDays, startOfDay } from './dates';
-import { computeFreshness, urgencyRank } from './freshness';
-import type { Item } from './inventory';
+import { assess, isUnsafe, urgencyRank } from './freshness';
+import { freezerExtension, type Item } from './inventory';
 
 export interface NotificationSettings {
   /** Rappel quotidien : produits à consommer d'ici demain. */
@@ -37,19 +37,33 @@ export interface PlannedNotification {
   title: string;
   body: string;
   itemIds: string[];
-  /** Un seul produit concerné : la notification porte les boutons Consommé / Jeté / +2 jours. */
+  /** Un seul produit concerné : la notification porte des boutons. */
   itemId?: string;
+  /** Boutons affichés : jamais « cuisiner » ni « congeler » pour un produit à risque. */
+  actions?: ProductActionSet;
 }
 
-/** Catégorie de notification (boutons) d'un produit seul. */
-export const PRODUCT_CATEGORY = 'produit';
-export type ProductAction = 'consomme' | 'jete' | 'plus2';
-/** Ajouté à la date par le bouton « +2 jours ». */
-export const POSTPONE_DAYS = 2;
+export type ProductAction = 'cuisiner' | 'congeler' | 'consomme' | 'jete';
+/** Un jeu de boutons par situation (Android en affiche trois au plus). */
+export type ProductActionSet = 'a_finir_congelable' | 'a_finir' | 'a_ecarter';
+export const ACTION_SETS: Record<ProductActionSet, ProductAction[]> = {
+  a_finir_congelable: ['cuisiner', 'congeler', 'consomme'],
+  a_finir: ['cuisiner', 'consomme', 'jete'],
+  a_ecarter: ['jete', 'consomme'],
+};
+export const ACTION_LABELS: Record<ProductAction, string> = {
+  cuisiner: 'Cuisiner',
+  congeler: 'Congeler',
+  consomme: 'Déjà mangé',
+  jete: 'Jeté',
+};
 
 export function parseProductAction(actionId: string): ProductAction | null {
-  return actionId === 'consomme' || actionId === 'jete' || actionId === 'plus2' ? actionId : null;
+  return Object.hasOwn(ACTION_LABELS, actionId) ? (actionId as ProductAction) : null;
 }
+
+/** Rappels d'un produit dépassé : le lendemain, puis 3 et 7 jours après. Ensuite l'app s'en charge. */
+export const OVERDUE_REMINDER_DAYS = [1, 3, 7];
 
 function dayKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -68,6 +82,7 @@ export function joinNames(names: string[], max = 3): string {
 /**
  * Prévoit les notifications des `days` prochains jours à partir de l'inventaire actuel.
  * Au plus UNE notification par jour (rappel quotidien et veille de DLC regroupés).
+ * Un produit dépassé est signalé (« à écarter »), jamais présenté comme à consommer.
  * À recalculer à chaque modification de l'inventaire.
  */
 export function planNotifications(
@@ -87,30 +102,37 @@ export function planNotifications(
     const fireAt = new Date(day.getFullYear(), day.getMonth(), day.getDate(), settings.hour, settings.minute);
     if (fireAt.getTime() <= now.getTime()) continue;
 
-    const evaluated = stock
-      .map((item) => ({ item, f: computeFreshness(item.expiresAt, item.dateType, day) }))
-      .filter(({ f }) => f.daysLeft >= 0);
+    const all = stock.map((item) => ({ item, f: assess(item, day) }));
+    const evaluated = all.filter(({ f }) => f.daysLeft >= 0 && f.reason === null);
+    const overdue = settings.dailyEnabled ? all.filter(({ f }) => isUnsafe(f) && OVERDUE_REMINDER_DAYS.includes(-f.daysLeft)) : [];
     // Chaque catégorie a son délai : la viande peut être annoncée 3 jours avant, les yaourts la veille.
     const soon = evaluated.filter(({ item, f }) => f.daysLeft <= leadDaysFor(settings, item.category));
     const dlcEve = soon.filter(({ item, f }) => item.dateType === 'DLC' && f.daysLeft === 1);
     const chosen = settings.dailyEnabled ? soon : dlcEve;
-    if (!chosen.length) continue;
+    if (!chosen.length && !overdue.length) continue;
 
     chosen.sort((a, b) => urgencyRank(a.f) - urgencyRank(b.f) || a.item.name.localeCompare(b.item.name, 'fr'));
-    const today = chosen.filter(({ f }) => f.daysLeft === 0).map(({ item }) => item.name);
-    const tomorrow = chosen.filter(({ f }) => f.daysLeft === 1).map(({ item }) => item.name);
+    // Une date devinée est dite « estimée » : la notification ne doit pas la faire passer pour sûre.
+    const nameOf = ({ item, f }: (typeof chosen)[number]) => (f.estimated ? `${item.name} (estimé)` : item.name);
+    const today = chosen.filter(({ f }) => f.daysLeft === 0).map(nameOf);
+    const tomorrow = chosen.filter(({ f }) => f.daysLeft === 1).map(nameOf);
     const later = chosen.filter(({ f }) => f.daysLeft >= 2);
     const n = chosen.length;
 
     let title: string;
     let body: string;
-    if (settings.dailyEnabled) {
+    const overdueText = overdue.length ? `Date passée : ${joinNames(overdue.map(({ item }) => item.name))}, à vérifier avant d’en manger.` : '';
+    if (!chosen.length) {
+      title = `${overdue.length} produit${overdue.length > 1 ? 's' : ''} à vérifier ou à écarter`;
+      body = overdueText;
+    } else if (settings.dailyEnabled) {
       title = later.length ? `${n} produit${n > 1 ? 's' : ''} à consommer bientôt` : `${n} produit${n > 1 ? 's' : ''} à consommer d’ici demain`;
       const laterText = later.map(({ item, f }) => `${item.name} (${f.daysLeft} j)`);
       body = [
         today.length ? `Aujourd’hui : ${joinNames(today)}.` : '',
         tomorrow.length ? `Demain : ${joinNames(tomorrow)}.` : '',
         laterText.length ? `Bientôt : ${joinNames(laterText)}.` : '',
+        overdueText,
       ]
         .filter(Boolean)
         .join(' ');
@@ -118,10 +140,16 @@ export function planNotifications(
       title = n > 1 ? `${n} DLC demain` : 'DLC demain';
       body = `${joinNames(tomorrow)} : à consommer au plus tard demain.`;
     }
-    const hint = recipeHint?.(day);
+    const hint = chosen.length ? recipeHint?.(day) : null;
     if (hint) body += ` Idée : ${hint}.`;
-    const itemIds = chosen.map(({ item }) => item.id);
-    out.push({ id: `digest-${dayKey(day)}`, date: fireAt, title, body, itemIds, ...(itemIds.length === 1 ? { itemId: itemIds[0] } : {}) });
+    const cited = [...chosen, ...overdue];
+    const single = cited.length === 1 ? cited[0]! : null;
+    const actions: ProductActionSet | undefined =
+      !single ? undefined : isUnsafe(single.f) ? 'a_ecarter' : freezerExtension(single.item, day) ? 'a_finir_congelable' : 'a_finir';
+    out.push({
+      id: `digest-${dayKey(day)}`, date: fireAt, title, body, itemIds: cited.map(({ item }) => item.id),
+      ...(single ? { itemId: single.item.id, actions } : {}),
+    });
   }
   return out;
 }

@@ -1,7 +1,7 @@
 import { FunctionsFetchError, FunctionsHttpError } from '@supabase/supabase-js';
 import { INGREDIENTS_BY_ID } from '@/data/ingredients';
 import type { RecipeData, RecipeKind } from '@/data/recipes';
-import { computeFreshness, urgencyRank } from '@/domain/freshness';
+import { assess, urgencyRank } from '@/domain/freshness';
 import type { Item } from '@/domain/inventory';
 import { formatQuantity } from '@/domain/quantity';
 import type { MemberPrefs } from '@/domain/recipeEngine';
@@ -41,7 +41,7 @@ export function buildAiPayload(
 ) {
   const products = items
     .filter((i) => i.status === 'en_stock')
-    .map((i) => ({ i, f: computeFreshness(i.expiresAt, i.dateType, today) }))
+    .map((i) => ({ i, f: assess(i, today) }))
     .filter(({ f }) => f.usableInRecipes)
     .sort((a, b) => urgencyRank(a.f) - urgencyRank(b.f))
     .slice(0, 150)

@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Linking, Platform } from 'react-native';
-import { PRODUCT_CATEGORY, type PlannedNotification } from '@/domain/notifications';
+import { ACTION_LABELS, ACTION_SETS, type PlannedNotification, type ProductActionSet } from '@/domain/notifications';
 
 /** Notifications locales (aucun serveur) : rappel quotidien et veille de DLC. */
 export const notificationsSupported = Platform.OS !== 'web';
@@ -29,11 +29,14 @@ let categoryReady: Promise<unknown> | null = null;
  * (base locale, synchro et « Annuler » disponibles), plutôt qu'en arrière-plan sans interface.
  */
 function ensureProductCategory(): Promise<unknown> {
-  categoryReady ??= Notifications.setNotificationCategoryAsync(PRODUCT_CATEGORY, [
-    { identifier: 'consomme', buttonTitle: 'Consommé', options: { opensAppToForeground: true } },
-    { identifier: 'jete', buttonTitle: 'Jeté', options: { opensAppToForeground: true, isDestructive: true } },
-    { identifier: 'plus2', buttonTitle: '+2 jours', options: { opensAppToForeground: true } },
-  ]).catch(() => {
+  categoryReady ??= Promise.all(
+    (Object.keys(ACTION_SETS) as ProductActionSet[]).map((set) =>
+      Notifications.setNotificationCategoryAsync(
+        set,
+        ACTION_SETS[set].map((a) => ({ identifier: a, buttonTitle: ACTION_LABELS[a], options: { opensAppToForeground: true, isDestructive: a === 'jete' } })),
+      ),
+    ),
+  ).catch(() => {
     categoryReady = null;
   });
   return categoryReady;
@@ -86,7 +89,7 @@ export async function reschedule(plan: PlannedNotification[]): Promise<void> {
         title: n.title,
         body: n.body,
         data: n.itemId ? { url: `/produit/${n.itemId}`, itemId: n.itemId } : { url: '/alertes' },
-        ...(n.itemId ? { categoryIdentifier: PRODUCT_CATEGORY } : {}),
+        ...(n.actions ? { categoryIdentifier: n.actions } : {}),
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.date, channelId: CHANNEL_ID },
     });

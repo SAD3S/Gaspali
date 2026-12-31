@@ -54,6 +54,10 @@ function withoutUsage(items: Item[], used: Map<string, number>): Item[] {
 
 function consume(s: Suggestion, servings: number, basics: Set<string>, used: Map<string, number>): void {
   for (const p of cookProposals(s, servings, basics)) {
+    if (p.incomparable) {
+      used.set(p.item.id, p.item.quantity);
+      continue;
+    }
     if (!p.exact && p.remaining === p.item.quantity) continue; // quantité inconnue : on ne réserve rien
     used.set(p.item.id, (used.get(p.item.id) ?? 0) + (p.item.quantity - p.remaining));
   }
@@ -104,7 +108,7 @@ export function computeReservations(
     const recipe = recipes.get(e.recipeId);
     if (!recipe) continue;
     const stock = withoutUsage(ctx.items, used);
-    const s = evaluateRecipe(recipe, { ...ctx, items: stock, members: ctx.members.map((m) => ({ ...m, allergens: [] })), today: parseDayKey(e.date) });
+    const s = evaluateRecipe(recipe, { ...ctx, items: stock, members: ctx.members.map((m) => ({ ...m, allergens: [] })), today: parseDayKey(e.date), servings: e.servings });
     if (!s) continue;
     const before = new Map(used);
     consume(s, e.servings, ctx.basics, used);
@@ -168,7 +172,7 @@ export function planWeek(params: {
   for (const slot of slots) {
     const day = parseDayKey(slot.date);
     const stock = withoutUsage(params.ctx.items, used);
-    const ctx = { ...params.ctx, items: stock, today: day };
+    const ctx = { ...params.ctx, items: stock, today: day, servings: params.servings };
     const index = indexStock(stock, day);
     let best: Suggestion | null = null;
     for (const r of params.recipes) {
@@ -233,7 +237,7 @@ export function missingForPlan(
   for (const e of upcoming) {
     const recipe = recipes.get(e.recipeId);
     if (!recipe) continue;
-    const s = evaluateRecipe(recipe, { ...ctx, items: withoutUsage(ctx.items, used), members: ctx.members.map((m) => ({ ...m, allergens: [] })), today: parseDayKey(e.date) });
+    const s = evaluateRecipe(recipe, { ...ctx, items: withoutUsage(ctx.items, used), members: ctx.members.map((m) => ({ ...m, allergens: [] })), today: parseDayKey(e.date), servings: e.servings });
     if (!s) continue;
     consume(s, e.servings, ctx.basics, used);
     if (only && !only(e)) continue;

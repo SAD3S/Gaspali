@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Chip, Text, useSnackbar } from '@/components/ui';
 import { consumePart, setStatus } from '@/db/inventoryRepo';
 import type { InventoryRow } from '@/db/schema';
+import { isUnsafe } from '@/domain/freshness';
 import { queryInventory, SORT_LABELS, takeOne, type Item, type LocationFilter, type SortKey } from '@/domain/inventory';
 import { formatQuantity, isCountUnit } from '@/domain/quantity';
 import { PartialConsumeSheet } from '@/features/inventory/PartialConsumeSheet';
@@ -124,13 +125,14 @@ export default function Inventaire() {
             imageUri={item.row.imageUrl ?? undefined}
             subtitle={itemSubtitle(item, reservations.get(item.id))}
             state={freshness.state}
-            badgeLabel={item.row.expiryEstimated ? `≈ ${freshness.label}` : freshness.label}
+            badgeLabel={freshness.label}
             onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
+            consumedLabel={isUnsafe(freshness) ? 'Déjà mangé' : undefined}
             onConsumed={() => snackbar.show(finishMessage(item.name, 'consomme', item.row), setStatus(item.id, 'consomme'))}
             onDiscarded={() => snackbar.show(finishMessage(item.name, 'jete', item.row), setStatus(item.id, 'jete'))}
-            onTakeOne={isCountUnit(item.unit) ? () => onTakeOne(item) : undefined}
+            onTakeOne={isCountUnit(item.unit) && !isUnsafe(freshness) ? () => onTakeOne(item) : undefined}
             quantityLabel={formatQuantity(item.quantity, item.unit)}
-            onLongPress={() => {
+            onLongPress={isUnsafe(freshness) ? undefined : () => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
               setPartial(item);
             }}

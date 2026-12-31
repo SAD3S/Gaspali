@@ -3,10 +3,10 @@ import { INGREDIENTS_BY_ID, type Ingredient, type IngredientDiet } from '@/data/
 import { substitutesFor } from '@/data/substitutions';
 import type { RecipeData, RecipeIngredient } from '@/data/recipes';
 import { missingEquipment, type EquipmentId } from './equipment';
-import { computeFreshness, urgencyRank, type Freshness } from './freshness';
+import { assess, urgencyRank, type Freshness } from './freshness';
 import { ingredientsForProduct, matchesIngredient, resolveIngredient } from './ingredientMatch';
 import type { Item } from './inventory';
-import { convert } from './units';
+import { comparable, convert } from './units';
 
 // ─── Recettes ────────────────────────────────────────────────────────────────
 
@@ -101,6 +101,8 @@ export interface IngredientCheck {
    * stock et status décrivent alors le remplaçant.
    */
   substitute?: { id: string; name: string; note: string };
+  /** On en a, mais pas assez : quantité à compléter, dans l'unité de la recette. */
+  lacking?: number;
 }
 
 export interface Suggestion {
@@ -140,6 +142,8 @@ export interface EngineContext {
   equipment?: ReadonlySet<EquipmentId>;
   /** Fiche recette : l'évaluer même si elle contient un allergène du foyer (on prévient à côté). */
   keepAllergenic?: boolean;
+  /** Nombre de personnes (défaut : celui de la recette), pour vérifier les quantités. */
+  servings?: number;
 }
 
 /** Index « ingrédient → produits en stock », calculé une fois pour toutes les recettes. */
@@ -147,8 +151,8 @@ export function indexStock(items: Item[], today: Date = new Date()): Map<string,
   const index = new Map<string, StockMatch[]>();
   for (const item of items) {
     if (item.status !== 'en_stock') continue;
-    const freshness = computeFreshness(item.expiresAt, item.dateType, today);
-    if (!freshness.usableInRecipes) continue; // DLC dépassée : jamais proposée
+    const freshness = assess(item, today);
+    if (!freshness.usableInRecipes) continue; // produit à risque : jamais proposé
     for (const id of ingredientsForProduct(item.name)) {
       const list = index.get(id) ?? [];
       list.push({ item, freshness });
@@ -167,7 +171,7 @@ function stockFor(ri: RecipeIngredient, index: Map<string, StockMatch[]>, items:
   const pseudo = { name: ri.name, synonyms: [], exclude: [] };
   return items
     .filter((i) => i.status === 'en_stock' && matchesIngredient(i.name, pseudo))
-    .map((item) => ({ item, freshness: computeFreshness(item.expiresAt, item.dateType, today) }))
+    .map((item) => ({ item, freshness: assess(item, today) }))
     .filter((s) => s.freshness.usableInRecipes);
 }
 
@@ -180,6 +184,25 @@ function statusOf(stock: StockMatch[], isBasic: boolean): IngredientStatus {
     return 'dispo';
   }
   return isBasic ? 'base' : 'manquant';
+}
+
+/** En dessous de 80 % de la quantité demandée, l'ingrédient ne suffit pas. */
+const ENOUGH = 0.8;
+
+/**
+ * Ce qu'il manque pour la quantité demandée. undefined si c'est suffisant, ou si les unités ne se
+ * comparent pas (« 2 filets » pour 400 g) : dans le doute, on ne réclame rien.
+ */
+function lackingQuantity(ri: RecipeIngredient, stock: StockMatch[], ratio: number): number | undefined {
+  if (ri.quantity == null || !ri.unit || !stock.length) return undefined;
+  const need = ri.quantity * ratio;
+  let have = 0;
+  for (const { item } of stock) {
+    // « 1 pièce » est souvent un filet ou une barquette entière jamais comptée.
+    if (!comparable(item.unit, ri.unit) || (item.unit === 'pièce' && item.quantity === 1)) return undefined;
+    have += convert(item.quantity, item.unit, ri.unit) ?? 0;
+  }
+  return have >= need * ENOUGH ? undefined : Math.round((need - have) * 100) / 100;
 }
 
 /**
@@ -219,6 +242,7 @@ function withSubstitute(
  */
 export function evaluateRecipe(recipe: Recipe, ctx: EngineContext, index = indexStock(ctx.items, ctx.today)): Suggestion | null {
   const today = ctx.today ?? new Date();
+  const ratio = (ctx.servings ?? recipe.servings) / Math.max(1, recipe.servings);
   const householdAllergens = new Set(ctx.members.flatMap((m) => m.allergens));
   const dislikes = new Set(ctx.members.flatMap((m) => m.dislikes));
   let score = 0;
@@ -233,7 +257,9 @@ export function evaluateRecipe(recipe: Recipe, ctx: EngineContext, index = index
     const stock = stockFor(ri, index, ctx.items, today);
     const status = statusOf(stock, !!ing && ctx.basics.has(ing.id));
     const disliked = !!ing && dislikes.has(ing.id);
-    const check: IngredientCheck = { ri, label: ingredientLabel(ri), status, stock, allergens, disliked };
+    const isBasic = !!ing && ctx.basics.has(ing.id);
+    const lacking = isBasic ? undefined : lackingQuantity(ri, stock, ratio);
+    const check: IngredientCheck = { ri, label: ingredientLabel(ri), status, stock, allergens, disliked, ...(lacking ? { lacking } : {}) };
     return status === 'manquant' && ing && !allergens.length ? withSubstitute(check, ing.id, index, ctx.basics, householdAllergens, dislikes) : check;
   });
 
@@ -265,6 +291,11 @@ export function evaluateRecipe(recipe: Recipe, ctx: EngineContext, index = index
         break;
       case 'base':
         break;
+    }
+    // Il en faut plus : à acheter, donc pas « tout est dispo ».
+    if (c.lacking) {
+      missing++;
+      score += WEIGHTS.missing / 2;
     }
     if (c.substitute) score += WEIGHTS.substitute;
     if (c.disliked) {
@@ -313,8 +344,10 @@ export interface CookProposal {
   ingredient: string;
   /** Quantité restante proposée (0 = terminé). */
   remaining: number;
-  /** Quantité convertible (sinon le produit est proposé comme terminé, à ajuster). */
+  /** Quantité convertible (sinon le produit est proposé inchangé, à ajuster). */
   exact: boolean;
+  /** Unités incomparables : le planning réserve alors tout le produit, par prudence. */
+  incomparable?: boolean;
 }
 
 /**
@@ -338,7 +371,8 @@ export function cookProposals(s: Suggestion, servings: number, basics: Set<strin
       }
       const needInItemUnit = convert(need, c.ri.unit, item.unit);
       if (needInItemUnit === null) {
-        out.push({ item, ingredient: c.label, remaining: 0, exact: false });
+        // Unités incomparables (300 g / 2 filets) : on ne devine pas « terminé », la personne ajuste.
+        out.push({ item, ingredient: c.label, remaining: item.quantity, exact: false, incomparable: true });
         break;
       }
       const used = Math.min(item.quantity, needInItemUnit);
@@ -354,11 +388,11 @@ export function cookProposals(s: Suggestion, servings: number, basics: Set<strin
 export function missingIngredients(s: Suggestion, servings: number): { label: string; ingredientId: string | null; quantity: number | null; unit: string | null }[] {
   const ratio = servings / s.recipe.servings;
   return s.checks
-    .filter((c) => c.status === 'manquant' && !c.ri.optional)
+    .filter((c) => (c.status === 'manquant' || c.lacking) && !c.ri.optional)
     .map((c) => ({
       label: c.label,
       ingredientId: ingredientOf(c.ri)?.id ?? null,
-      quantity: c.ri.quantity != null ? c.ri.quantity * ratio : null,
+      quantity: c.lacking ?? (c.ri.quantity != null ? c.ri.quantity * ratio : null),
       unit: c.ri.unit,
     }));
 }

@@ -57,8 +57,8 @@ export default function RecetteFiche() {
 
   // Évaluation sans le filtre allergènes (on veut afficher la fiche et prévenir).
   const evaluation = useMemo(
-    () => (recipe ? evaluateRecipe(recipe, { items, basics: new Set(basics), members, keepAllergenic: true }) : null),
-    [recipe, items, basics, members],
+    () => (recipe ? evaluateRecipe(recipe, { items, basics: new Set(basics), members, keepAllergenic: true, servings: servings ?? recipe.servings }) : null),
+    [recipe, items, basics, members, servings],
   );
 
   if (!recipe || !evaluation) {

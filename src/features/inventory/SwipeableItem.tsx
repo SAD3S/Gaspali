@@ -27,6 +27,8 @@ interface Props {
   onTakeOne?: () => void;
   /** « 3 pots » : lu par le lecteur d'écran sur le bouton « −1 ». */
   quantityLabel?: string;
+  /** « Déjà mangé » pour un produit à risque : on note un fait, on n'y invite pas. */
+  consumedLabel?: string;
 }
 
 /** Distance (après friction) à partir de laquelle lâcher la carte valide l'action. */
@@ -39,7 +41,7 @@ function thresholdFeedback(crossed: boolean) {
 }
 
 /** Carte d'inventaire : glisser à droite = Consommé (vert), à gauche = Jeté (rouge). */
-export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onPress, onConsumed, onDiscarded, onLongPress, onTakeOne, quantityLabel }: Props) {
+export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onPress, onConsumed, onDiscarded, onLongPress, onTakeOne, quantityLabel, consumedLabel = 'Consommé' }: Props) {
   const { colors, freshness } = useTheme();
   const ref = useRef<SwipeableMethods>(null);
 
@@ -57,7 +59,7 @@ export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onP
       overshootRight={false}
       containerStyle={styles.container}
       renderLeftActions={(_, translation) => (
-        <ActionPanel translation={translation} side="left" label="Consommé" Icon={Check} bg={colors.primary} fg={colors.onPrimary} />
+        <ActionPanel translation={translation} side="left" label={consumedLabel} Icon={Check} bg={colors.primary} fg={colors.onPrimary} />
       )}
       renderRightActions={(_, translation) => (
         <ActionPanel translation={translation} side="right" label="Jeté" Icon={Trash2} bg={freshness.perime.fg} fg={colors.surface} />
@@ -70,7 +72,7 @@ export function SwipeableItem({ name, imageUri, subtitle, state, badgeLabel, onP
     >
       <View
         accessibilityActions={[
-          { name: 'consumed', label: 'Marquer consommé' },
+          { name: 'consumed', label: consumedLabel },
           { name: 'discarded', label: 'Marquer jeté' },
           ...(onLongPress ? [{ name: 'partial', label: 'J’en ai pris un peu' }] : []),
         ]}

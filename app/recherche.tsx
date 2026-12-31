@@ -78,7 +78,7 @@ export default function Recherche() {
                     imageUri={item.row.imageUrl ?? undefined}
                     subtitle={`${formatQuantity(item.quantity, item.unit)} · ${LOCATION_LABELS[item.location]}`}
                     state={f.state}
-                    badgeLabel={item.row.expiryEstimated ? `≈ ${f.label}` : f.label}
+                    badgeLabel={f.label}
                     onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
                   />
                 ))}

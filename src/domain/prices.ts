@@ -1,3 +1,4 @@
+import { assess, isUnsafe, type FreshnessInput } from './freshness';
 import { AVERAGE_PRICE, formatEuros } from './stats';
 import type { CategoryId } from './categories';
 import { PIECE_PRICE, PIECE_PRICE_BY_CATEGORY } from '@/data/piecePrices';
@@ -64,7 +65,9 @@ export function itemWorth(item: { price: number | null; category: string }): { v
 }
 
 /** « Steak haché : consommé · 4,20 € sauvés » */
-export function finishMessage(name: string, status: 'consomme' | 'jete', item: { price: number | null; category: string }): string {
+export function finishMessage(name: string, status: 'consomme' | 'jete', item: { price: number | null; category: string } & Partial<FreshnessInput>): string {
+  // Mangé après sa date limite : noté, sans féliciter.
+  if (status === 'consomme' && item.expiresAt && item.dateType && isUnsafe(assess(item as FreshnessInput))) return `${name} : noté comme mangé`;
   const w = itemWorth(item);
   return `${name} : ${status === 'consomme' ? 'consommé' : 'jeté'} · ${moneyPhrase(w.value, w.estimated, status === 'consomme' ? 'sauve' : 'perdu')}`;
 }

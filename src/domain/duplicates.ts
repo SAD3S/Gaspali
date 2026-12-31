@@ -1,4 +1,4 @@
-import { computeFreshness } from './freshness';
+import { assess, isUnsafe } from './freshness';
 import { ingredientsForProduct } from './ingredientMatch';
 import { normalizeText, type Item } from './inventory';
 
@@ -27,10 +27,14 @@ export function alreadyInStock<T extends Item & { row?: { productId?: string | n
 export function alreadyMessage(matches: Item[], today: Date = new Date()): string | null {
   if (!matches.length) return null;
   const first = matches[0]!;
-  const f = computeFreshness(first.expiresAt, first.dateType, today);
+  const f = assess(first, today);
   const when =
-    f.daysLeft < 0 ? 'est déjà à la date' : f.daysLeft === 0 ? 'périme aujourd’hui' : f.daysLeft === 1 ? 'périme demain' : `périme dans ${f.daysLeft} j`;
-  const soon = f.daysLeft <= 2;
-  if (matches.length === 1) return `Tu as déjà : ${first.name} (${when.replace('est déjà', 'déjà')})${soon ? ', à finir d’abord' : ''}`;
+    isUnsafe(f) ? 'est à vérifier avant d’en manger'
+    : f.reason === 'inconnue' ? 'n’a pas de date connue'
+    : f.daysLeft < 0 ? 'a passé sa date « de préférence »'
+    : f.daysLeft === 0 ? 'périme aujourd’hui' : f.daysLeft === 1 ? 'périme demain' : `périme dans ${f.daysLeft} j`;
+  // Jamais « à finir » pour un produit dont la date est passée ou inconnue.
+  const soon = f.daysLeft >= 0 && f.daysLeft <= 2 && f.reason === null;
+  if (matches.length === 1) return `Tu as déjà : ${first.name} (${when.replace(/^est /, '')})${soon ? ', à finir d’abord' : ''}`;
   return `Tu en as déjà ${matches.length}, dont ${first.name} qui ${when}`;
 }

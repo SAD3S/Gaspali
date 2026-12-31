@@ -25,7 +25,8 @@ export interface ItemFormValue {
 
 interface Props {
   value: ItemFormValue;
-  onChange: (v: ItemFormValue) => void;
+  /** `dateChosen` : la date vient d'être choisie (même identique, elle est alors confirmée). */
+  onChange: (v: ItemFormValue, dateChosen?: boolean) => void;
   /** Appelé quand l'utilisateur change d'emplacement (pour recalculer la date par défaut). */
   onLocationChange?: (loc: Location) => void;
   /** Bouton « Lire la date » (OCR, étape 3). */
@@ -44,24 +45,29 @@ interface Props {
 export function ItemForm({ value, onChange, onLocationChange, onReadDate, showUnits = true, showPrice = false, priceHints = [], quantityLabel = 'Quantité', priceNote }: Props) {
   const { colors } = useTheme();
   const [calendar, setCalendar] = useState(false);
-  const set = (patch: Partial<ItemFormValue>) => onChange({ ...value, ...patch });
+  const set = (patch: Partial<ItemFormValue>) => onChange({ ...value, ...patch }, patch.expiresAt !== undefined);
   const today = new Date();
   const activeShortcut = DATE_SHORTCUTS.find((s) => daysBetween(applyShortcut(today, s.key), value.expiresAt) === 0)?.key;
 
   return (
     <View style={{ gap: 18 }}>
       <View style={styles.between}>
-        <Text variant="bodyStrong" style={styles.h}>Date limite</Text>
+        <Text variant="bodyStrong" style={styles.h}>Date</Text>
         <SegmentedControl<DateType>
           accessibilityLabel="Type de date"
           value={value.dateType}
           onChange={(dateType) => set({ dateType })}
           options={[
-            { value: 'DLC', label: 'DLC', hint: 'à consommer jusqu’au' },
-            { value: 'DDM', label: 'DDM', hint: 'à consommer de préférence avant' },
+            { value: 'DLC', label: 'Jusqu’au', hint: 'à consommer jusqu’au (DLC)' },
+            { value: 'DDM', label: 'De préférence', hint: 'à consommer de préférence avant (DDM)' },
           ]}
         />
       </View>
+      <Text variant="label" tone="secondary" style={{ marginTop: -10 }}>
+        {value.dateType === 'DLC'
+          ? 'Sur l’emballage : « à consommer jusqu’au ». Après, ça ne se mange plus.'
+          : 'Sur l’emballage : « de préférence avant ». Après, c’est souvent encore bon.'}
+      </Text>
 
       <View style={styles.wrap}>
         {DATE_SHORTCUTS.map((s) => (

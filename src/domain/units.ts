@@ -15,6 +15,12 @@ export function convert(quantity: number, from: string | null, to: string | null
   return null;
 }
 
+/** Deux unités qui mesurent la même chose, sans approximation (g/kg, cl/L, ou la même unité). */
+export function comparable(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  return a === b || !!(MASS[a] && MASS[b]) || !!(VOLUME[a] && VOLUME[b]);
+}
+
 /** Arrondi lisible pour des quantités mises à l'échelle (portions). */
 export function roundForDisplay(q: number, unit: string | null): number {
   if (unit === 'g' || unit === 'ml') return q >= 100 ? Math.round(q / 10) * 10 : Math.round(q);

@@ -5,10 +5,11 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Card, ProductCard, Screen, Text, useSnackbar } from '@/components/ui';
 import type { Location } from '@/domain/categories';
 import { formatHeaderDate } from '@/domain/dates';
-import { countByLocation, expiryForecast, queryInventory } from '@/domain/inventory';
+import { countByLocation, expiryForecast } from '@/domain/inventory';
 import { formatTime } from '@/domain/notifications';
 import { addMeal, removeMeal } from '@/db/mealPlanRepo';
 import { dayKey, type Slot } from '@/domain/planner';
+import { fridgeSituation, situationMessage } from '@/domain/situation';
 import { formatEuros } from '@/domain/stats';
 import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory, useMonthStats } from '@/features/inventory/hooks';
@@ -238,7 +239,7 @@ function Numbers({ counts }: { counts: Record<Location, number> }) {
 }
 
 export default function Accueil() {
-  const { colors } = useTheme();
+  const { colors, freshness } = useTheme();
   const today = new Date();
   const items = useInventory();
   const suggestions = useSuggestions();
@@ -248,16 +249,18 @@ export default function Accueil() {
   const plan = usePlan();
   const planned = new Set(plan.filter((e) => !e.done && e.date >= dayKey(today)).map((e) => e.recipeId));
   const idea = suggestions.find((sg) => sg.urgentUsed + sg.soonUsed > 0 && !planned.has(sg.recipe.id)) ?? null;
-  const sorted = queryInventory(items, { today });
-  const urgent = sorted.filter(({ freshness: f }) => f.state === 'urgent' || f.state === 'bientot').slice(0, 3);
+  const situation = fridgeSituation(items, today);
+  const urgent = [...situation.toFinish, ...situation.soon].slice(0, 3);
   const counts = countByLocation(items);
   const forecast = expiryForecast(items, today);
   // Rappel du bilan du mois précédent : les 5 premiers jours, tant qu'il n'a pas été ouvert.
   const { recapSeen } = useSettings();
   const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
   const lastMonthKey = `${lastMonth.getFullYear()}-${String(lastMonth.getMonth() + 1).padStart(2, '0')}`;
-  const toCheck = items.filter((i) => i.status === 'en_stock' && i.row.expiryEstimated).length;
-  const alerts = sorted.filter(({ freshness: f }) => f.state === 'urgent' || f.state === 'perime').length;
+  const toCheck = situation.undated.length;
+  const toSort = situation.danger.length + situation.toCheck.length;
+  const alerts = situation.attention;
+  const message = situationMessage(situation);
 
   return (
     <Screen>
@@ -302,6 +305,16 @@ export default function Accueil() {
             <Text variant="label" tone="primary" style={styles.bold}>Tout voir</Text>
           </Pressable>
         </View>
+        {toSort > 0 && (
+          <Pressable accessibilityRole="button" onPress={() => router.push('/alertes')} style={[styles.sortBanner, { backgroundColor: freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].bg }]}>
+            <Pepin size={48} mood="oups" />
+            <View style={{ flex: 1 }}>
+              <Text variant="bodyStrong" color={freshness[situation.level === 'danger' ? 'perime' : 'a_verifier'].fg}>{message.title}</Text>
+              <Text variant="label">{message.text}</Text>
+            </View>
+            <ChevronRight size={20} color={colors.text} />
+          </Pressable>
+        )}
         <WeekStrip days={forecast} onSelect={(jour) => router.push({ pathname: '/alertes', params: { jour } })} />
         <FreezeTip items={items} />
         {urgent.map(({ item, freshness: f }) => (
@@ -312,7 +325,7 @@ export default function Accueil() {
             imageUri={item.row.imageUrl ?? undefined}
             subtitle={itemSubtitle(item, reservations.get(item.id))}
             state={f.state}
-            badgeLabel={item.row.expiryEstimated ? `≈ ${f.label}` : f.label}
+            badgeLabel={f.label}
             onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
           />
         ))}
@@ -323,11 +336,11 @@ export default function Accueil() {
             </Text>
           </Pressable>
         )}
-        {urgent.length === 0 && (
+        {urgent.length === 0 && toSort === 0 && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 }}>
-            <Pepin size={64} mood={items.length === 0 ? 'sourire' : 'joie'} />
+            <Pepin size={64} mood={situation.level === 'tranquille' ? 'joie' : 'sourire'} />
             <Text variant="body" tone="secondary" style={{ flex: 1 }}>
-              {items.length === 0 ? 'Scanne tes courses pour commencer : je te dirai quoi finir en premier.' : 'Rien d’urgent, tout est frais !'}
+              {message.text}
             </Text>
           </View>
         )}
@@ -364,6 +377,7 @@ const styles = StyleSheet.create({
   dot: { position: 'absolute', top: 10, right: 11, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   bold: { fontFamily: 'DMSans_700Bold' },
+  sortBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, padding: 12 },
   toCheck: { minHeight: 36, justifyContent: 'center' },
   tiles: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, borderWidth: 1, borderRadius: radius.tile, padding: 14, gap: 4 },

@@ -46,6 +46,11 @@ export function IngredientChecks({ checks, ratio = 1 }: { checks: IngredientChec
                   Remplacé par : {c.substitute.name} ({c.substitute.note})
                 </Text>
               )}
+              {!!c.lacking && !c.ri.optional && (
+                <Text variant="label" tone="urgent" style={styles.bold}>
+                  Il en manque {formatRecipeQuantity(c.lacking, c.ri.unit)}
+                </Text>
+              )}
               {product && c.status !== 'base' && (
                 <Text variant="label" tone="secondary" numberOfLines={1}>
                   {product.item.name} · {formatQuantity(product.item.quantity, product.item.unit)} · {product.freshness.label}

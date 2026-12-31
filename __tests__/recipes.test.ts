@@ -187,7 +187,18 @@ describe('« J’ai cuisiné ça »', () => {
     expect(plan['Crème fraîche']).toEqual([0, true]);
     expect(plan['Épinards frais']).toEqual([0.2, true]); // 500 g − 300 g = 0,2 kg
     expect(plan['Emmental râpé']).toEqual([120, true]);
-    expect(plan['Blanc de poulet']).toEqual([0, false]); // 400 g vs 2 filets : proposé terminé, à ajuster
+    expect(plan['Blanc de poulet']).toEqual([2, false]); // 400 g vs 2 filets : on ne devine pas, à ajuster
+  });
+
+  it('10 g de crème ne suffisent pas pour 20 cl : pas « tout est dispo »', () => {
+    const stock = [item('Blanc de poulet', 5, { quantity: 500, unit: 'g' }), item('Épinards frais', 5, { quantity: 300, unit: 'g' }), item('Emmental râpé', 5, { quantity: 80, unit: 'g' }), item('Ail', 20)];
+    const at = (cl: number, servings?: number) =>
+      evaluateRecipe(byId('gratin-poulet-epinards'), { items: [...stock, item('Crème fraîche', 5, { quantity: cl, unit: 'cl' })], basics, members: [me], today, servings })!;
+    expect(at(20).allAvailable).toBe(true);
+    expect(at(17).allAvailable).toBe(true); // un peu moins : ça passe
+    expect(at(5)).toMatchObject({ allAvailable: false, missing: 1 });
+    expect(missingIngredients(at(5), 4)).toEqual([{ label: 'crème fraîche', ingredientId: 'creme', quantity: 15, unit: 'cl' }]);
+    expect(at(10, 2).allAvailable).toBe(true); // assez pour 2 personnes
   });
 
   it('met les quantités à l’échelle des portions', () => {

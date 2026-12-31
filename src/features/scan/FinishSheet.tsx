@@ -4,7 +4,7 @@ import { Pepin } from '@/components/brand/Pepin';
 import { Button, FreshnessBadge, ProductAvatar, Sheet, Text } from '@/components/ui';
 import type { InventoryRow } from '@/db/schema';
 import { LOCATION_LABELS } from '@/domain/categories';
-import { computeFreshness } from '@/domain/freshness';
+import { assess, isUnsafe } from '@/domain/freshness';
 import type { Item } from '@/domain/inventory';
 import { formatQuantity } from '@/domain/quantity';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -53,7 +53,8 @@ export function FinishSheet({ target, onFinish, onOpen, onAddInstead, onCancel }
       <ScrollView contentContainerStyle={{ gap: 12 }}>
         <Text variant="title2">{several ? 'Lequel as-tu fini ?' : 'Tu as fini ce produit ?'}</Text>
         {target.items.map((item) => {
-          const f = computeFreshness(item.expiresAt, item.dateType);
+          const f = assess(item);
+          const unsafe = isUnsafe(f);
           return (
             <View key={item.id} style={[styles.card, { borderColor: colors.border, backgroundColor: colors.surface }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Ouvrir ${item.name}`} onPress={() => onOpen(item.id)} style={styles.row}>
@@ -68,7 +69,7 @@ export function FinishSheet({ target, onFinish, onOpen, onAddInstead, onCancel }
                 <ChevronRight size={18} color={colors.textSecondary} />
               </Pressable>
               <View style={styles.actions}>
-                <Button label="Consommé" icon={<Check size={18} color={colors.onPrimary} />} onPress={() => onFinish(item, 'consomme')} style={styles.flex} />
+                <Button label={unsafe ? 'Déjà mangé' : 'Consommé'} variant={unsafe ? 'outline' : 'primary'} icon={<Check size={18} color={unsafe ? colors.text : colors.onPrimary} />} onPress={() => onFinish(item, 'consomme')} style={styles.flex} />
                 <Button label="Jeté" variant="outline" icon={<Trash2 size={18} color={colors.text} />} onPress={() => onFinish(item, 'jete')} style={styles.flex} />
               </View>
             </View>

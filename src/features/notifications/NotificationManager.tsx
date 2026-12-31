@@ -2,9 +2,9 @@ import * as Notifications from 'expo-notifications';
 import { router, type Href } from 'expo-router';
 import { useEffect } from 'react';
 import { useSnackbar } from '@/components/ui';
-import { getItem, setStatus, updateItem } from '@/db/inventoryRepo';
-import { addDays, formatShortDate } from '@/domain/dates';
-import { parseProductAction, planNotifications, POSTPONE_DAYS, type ProductAction } from '@/domain/notifications';
+import { freezeItem, getItem, rowToItem, setStatus } from '@/db/inventoryRepo';
+import { freezerExtension } from '@/domain/inventory';
+import { parseProductAction, planNotifications, type ProductAction } from '@/domain/notifications';
 import { finishMessage } from '@/domain/prices';
 import { suggestRecipes } from '@/domain/recipeEngine';
 import { useAllRecipes, useHouseholdPrefs } from '@/features/recipes/hooks';
@@ -16,7 +16,7 @@ import { getPermission, notificationsSupported, reschedule } from '@/services/no
  * Tient les notifications programmées à jour : à chaque changement de l'inventaire
  * (y compris venant d'un autre membre du foyer) ou des réglages, le plan des 7 prochains jours
  * est recalculé. Au toucher d'une notification, ouvre l'écran des alertes (ou la fiche du produit).
- * Boutons d'une notification d'un seul produit : Consommé / Jeté / +2 jours, faits à l'ouverture de l'appli
+ * Boutons d'une notification d'un seul produit : Cuisiner / Congeler / Déjà mangé / Jeté, faits à l'ouverture de l'appli
  * (le changement d'inventaire relance ensuite la programmation).
  */
 export function NotificationManager() {
@@ -66,6 +66,10 @@ function NativeNotificationManager() {
       handled.add(key);
       void Notifications.clearLastNotificationResponseAsync().catch(() => {});
       void Notifications.dismissNotificationAsync(notification.request.identifier).catch(() => {});
+      if (action === 'cuisiner') {
+        router.push({ pathname: '/recettes', params: { produit: data.itemId } });
+        return;
+      }
       const message = runProductAction(data.itemId, action);
       if (message) show(message.text, message.undo);
       return;
@@ -80,15 +84,14 @@ function NativeNotificationManager() {
 }
 
 /** Applique le bouton touché dans la notification. Renvoie le message (avec annulation), ou null. */
-function runProductAction(itemId: string, action: ProductAction): { text: string; undo?: () => void } | null {
+function runProductAction(itemId: string, action: Exclude<ProductAction, 'cuisiner'>): { text: string; undo?: () => void } | null {
   const row = getItem(itemId);
   // Déjà consommé, jeté ou supprimé (par exemple depuis l'autre téléphone du foyer).
   if (!row || row.deletedAt || row.status !== 'en_stock') return { text: `${row?.name ?? 'Ce produit'} n’est plus dans l’inventaire` };
-  if (action === 'plus2') {
-    const before = { expiresAt: row.expiresAt, expiryEstimated: row.expiryEstimated };
-    const expiresAt = addDays(row.expiresAt, POSTPONE_DAYS);
-    updateItem(itemId, { expiresAt });
-    return { text: `${row.name} : date repoussée au ${formatShortDate(expiresAt)}`, undo: () => updateItem(itemId, before) };
+  if (action === 'congeler') {
+    // La date a pu passer depuis l'envoi : congeler ne rend pas un produit à nouveau bon.
+    if (!freezerExtension(rowToItem(row))) return { text: `${row.name} : trop tard pour le congeler` };
+    return { text: `${row.name} au congélateur`, undo: freezeItem(itemId) };
   }
   const undo = setStatus(itemId, action);
   return { text: finishMessage(row.name, action, row), undo };

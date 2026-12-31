@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { isOffImage } from '@/domain/productImage';
 import { router, useLocalSearchParams } from 'expo-router';
-import { CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
+import { AlertTriangle, CalendarDays, Camera, Check, ShoppingCart, ChevronLeft, ChevronRight, PackageOpen, Pencil, Snowflake, Trash2, Undo2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,7 +13,7 @@ import { resolveIngredient } from '@/domain/ingredientMatch';
 import type { EventRow } from '@/db/schema';
 import { CATEGORY_LIST, getCategory, type CategoryId, type Location } from '@/domain/categories';
 import { formatLongDate, relativeDayLabel, daysBetween } from '@/domain/dates';
-import { computeFreshness } from '@/domain/freshness';
+import { assess, freshnessAdvice, isUnsafe } from '@/domain/freshness';
 import { defaultExpiry, formatDuration, freezerExtension, normalizeText, thawPlan } from '@/domain/inventory';
 import { formatQuantity } from '@/domain/quantity';
 import { roundForDisplay } from '@/domain/units';
@@ -40,7 +40,7 @@ const EVENT_LABELS: Record<EventRow['type'], string> = {
 
 export default function Produit() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors } = useTheme();
+  const { colors, freshness } = useTheme();
   const snackbar = useSnackbar();
   const item = useItem(id);
   const history = useItemHistory(id);
@@ -60,9 +60,11 @@ export default function Produit() {
     );
   }
 
-  const f = computeFreshness(item.expiresAt, item.dateType);
+  const f = assess(item);
   const category = getCategory(item.category);
   const inStock = item.status === 'en_stock';
+  const unsafe = inStock && isUnsafe(f);
+  const advice = inStock ? freshnessAdvice(item, f) : null;
 
   const changeLocation = (loc: Location) => {
     if (loc === item.location) return;
@@ -203,17 +205,23 @@ export default function Produit() {
           )}
           {item.openedAt && <FreshnessBadge state="bientot" label="Entamé" showDot={false} />}
           {item.thawedAt && item.location !== 'congelo' && <FreshnessBadge state="urgent" label="Décongelé" showDot={false} />}
-          {item.row.expiryEstimated && <FreshnessBadge state="a_verifier" label="Date estimée" showDot={false} />}
+          {inStock && f.estimated && f.reason !== 'inconnue' && <FreshnessBadge state="a_verifier" label="Date estimée" showDot={false} />}
         </View>
         {inStock && (
-          <Text variant="label" tone={f.state === 'urgent' || f.state === 'perime' ? 'urgent' : 'secondary'}>
+          <Text variant="label" tone={f.state === 'urgent' ? 'urgent' : 'secondary'}>
             {worth.estimated
               ? `Vaut environ ${formatEuros(worth.value)} (estimation : indique le prix payé plus bas)`
-              : `Vaut ${formatEuros(worth.value)}${f.state === 'urgent' || f.state === 'perime' ? ' : à ne pas laisser perdre !' : ''}`}
+              : `Vaut ${formatEuros(worth.value)}${f.state === 'urgent' ? ' : à ne pas laisser perdre !' : ''}`}
           </Text>
         )}
         {inStock && <FreezeTip items={[item]} />}
-        {inStock && item.row.expiryEstimated && (
+        {advice && (
+          <Card style={[styles.advice, { backgroundColor: freshness[f.state].bg, borderColor: freshness[f.state].bg }]}>
+            <AlertTriangle size={20} color={freshness[f.state].fg} />
+            <Text variant="body" color={freshness[f.state].fg} style={styles.flex}>{advice}</Text>
+          </Card>
+        )}
+        {inStock && f.estimated && f.daysLeft >= 0 && f.reason === null && (
           <View style={styles.estimatedRow}>
             <Text variant="label" tone="secondary" style={styles.flex}>
               Date estimée selon le type de produit. Vérifie-la sur l’emballage.
@@ -231,9 +239,6 @@ export default function Produit() {
             </Pressable>
           </View>
         )}
-        {f.state === 'a_verifier' && (
-          <Text variant="label" tone="secondary">La date de durabilité minimale est passée : le produit est souvent encore bon. Vérifie l’aspect et l’odeur.</Text>
-        )}
 
         {inStock && reservation && (
           <Pressable accessibilityRole="button" onPress={() => router.push('/planning')}>
@@ -250,10 +255,19 @@ export default function Produit() {
         {inStock && (
           <>
             <View style={styles.actions}>
-              <Button label="Consommé" icon={<Check size={18} color={colors.onPrimary} />} onPress={() => finish('consomme')} style={styles.flex} />
-              <Button label="Jeté" variant="outline" icon={<Trash2 size={18} color={colors.text} />} onPress={() => finish('jete')} style={styles.flex} />
+              {unsafe ? (
+                <>
+                  <Button label="Jeté" icon={<Trash2 size={18} color={colors.onPrimary} />} onPress={() => finish('jete')} style={styles.flex} />
+                  <Button label="Déjà mangé" variant="outline" onPress={() => finish('consomme')} style={styles.flex} />
+                </>
+              ) : (
+                <>
+                  <Button label="Consommé" icon={<Check size={18} color={colors.onPrimary} />} onPress={() => finish('consomme')} style={styles.flex} />
+                  <Button label="Jeté" variant="outline" icon={<Trash2 size={18} color={colors.text} />} onPress={() => finish('jete')} style={styles.flex} />
+                </>
+              )}
             </View>
-            <View style={styles.actions}>
+            {!unsafe && <View style={styles.actions}>
               <Button
                 label="J’en ai utilisé une partie"
                 variant="soft"
@@ -286,13 +300,13 @@ export default function Produit() {
                   <PackageOpen size={20} color={colors.text} />
                 </Pressable>
               )}
-            </View>
+            </View>}
 
             <Card style={{ gap: 4 }}>
               <ItemForm
                 showPrice
                 value={{ dateType: item.dateType, expiresAt: item.expiresAt, quantity: item.quantity, unit: item.unit, location: item.location, price: item.row.price }}
-                onChange={(v) => updateItem(item.id, { ...v, expiryEstimated: item.row.expiryEstimated && v.expiresAt.getTime() === item.expiresAt.getTime() })}
+                onChange={(v, dateChosen) => updateItem(item.id, { ...v, expiryEstimated: item.row.expiryEstimated && !dateChosen })}
                 onLocationChange={changeLocation}
               />
             </Card>
@@ -359,6 +373,7 @@ export default function Produit() {
 }
 
 const styles = StyleSheet.create({
+  advice: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
   estimatedRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   confirmDate: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 40 },
   reserved: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },

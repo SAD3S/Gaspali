@@ -49,8 +49,9 @@ describe('planNotifications', () => {
 
   it('prévoit les jours suivants d’après les dates', () => {
     const plan = planNotifications(items, DEFAULT_NOTIFICATION_SETTINGS, morning);
-    // 14 nov : crème (J) ; 15 : épinards (demain) ; 16 : épinards (J) ; puis plus rien jusqu’au comté
-    expect(plan.map((p) => p.id)).toEqual(['digest-2026-11-13', 'digest-2026-11-14', 'digest-2026-11-15', 'digest-2026-11-16']);
+    // 14 : crème (J), poulet dépassé ; 15 : épinards (demain) ; 16 : épinards (J) ; 17 et 19 : rappels des dépassés
+    expect(plan.map((p) => p.id)).toEqual(['digest-2026-11-13', 'digest-2026-11-14', 'digest-2026-11-15', 'digest-2026-11-16', 'digest-2026-11-17', 'digest-2026-11-19']);
+    expect(plan[1]!.body).toContain('Date passée : Blanc de poulet');
     expect(plan[2]!.title).toBe('1 produit à consommer d’ici demain');
   });
 
@@ -59,13 +60,16 @@ describe('planNotifications', () => {
     expect(planNotifications(items, DEFAULT_NOTIFICATION_SETTINGS, evening)[0]!.id).toBe('digest-2026-11-14');
   });
 
-  it('ignore les produits périmés, consommés, ou loin de leur date', () => {
+  it('signale un produit dépassé comme à écarter, jamais comme à consommer ; ignore le reste', () => {
     const plan = planNotifications(
       [item('Vieux yaourt', -2), item('Mangé', 0, { status: 'consomme' }), item('Pâtes', 200)],
       DEFAULT_NOTIFICATION_SETTINGS,
       morning,
     );
-    expect(plan).toEqual([]);
+    // Dépassé depuis 2 jours : rappels à J+3 et J+7.
+    expect(plan.map((p) => p.id)).toEqual(['digest-2026-11-14', 'digest-2026-11-18']);
+    expect(plan[0]).toMatchObject({ title: '1 produit à vérifier ou à écarter', itemId: 'Vieux yaourt', actions: 'a_ecarter' });
+    expect(plan.every((p) => !p.title.includes('à consommer'))).toBe(true);
   });
 
   it('veille de DLC seule (rappel quotidien désactivé)', () => {
@@ -144,7 +148,9 @@ describe('boutons des notifications', () => {
   });
   it('reconnaît les boutons', () => {
     expect(parseProductAction('consomme')).toBe('consomme');
-    expect(parseProductAction('plus2')).toBe('plus2');
+    expect(parseProductAction('congeler')).toBe('congeler');
+    // Repousser une date limite n'est plus possible depuis une notification.
+    expect(parseProductAction('plus2')).toBeNull();
     expect(parseProductAction('expo.modules.notifications.actions.DEFAULT')).toBeNull();
   });
 });

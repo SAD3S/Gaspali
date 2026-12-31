@@ -23,6 +23,7 @@ export function rowToItem(r: InventoryRow): Item & { row: InventoryRow } {
     location: r.location,
     dateType: r.dateType,
     expiresAt: r.expiresAt,
+    expiryEstimated: r.expiryEstimated,
     addedAt: r.createdAt,
     openedAt: r.openedAt,
     status: r.status,

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Pepin } from '@/components/brand/Pepin';
 import { BottomSheet, Button, Stepper, Text, useSnackbar } from '@/components/ui';
-import { addItem, setStatus } from '@/db/inventoryRepo';
+import { addItem, undoAdd } from '@/db/inventoryRepo';
 import { getCategory } from '@/domain/categories';
 import { addDays } from '@/domain/dates';
 import { formatDuration } from '@/domain/inventory';
@@ -11,7 +11,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 /**
  * Après « J'ai cuisiné ça » : « Il en reste ? ». Les restes vont dans l'inventaire (catégorie
- * « Restes maison ») avec leur date : 3 jours au frigo, 3 mois au congélateur.
+ * « Restes maison ») avec leur date : 3 jours au frigo, 2 mois au congélateur.
  */
 export function LeftoversSheet({ title, visible, onClose }: { title: string; visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
@@ -31,7 +31,7 @@ export function LeftoversSheet({ title, visible, onClose }: { title: string; vis
       expiresAt: addDays(new Date(), days),
     });
     onClose();
-    snackbar.show(`Restes ${location === 'frigo' ? 'au frigo' : 'au congélateur'} : à finir d’ici ${formatDuration(days)}`, () => setStatus(id, 'jete'));
+    snackbar.show(`Restes ${location === 'frigo' ? 'au frigo' : 'au congélateur'} : à finir d’ici ${formatDuration(days)}`, () => undoAdd([id]));
   };
 
   return (

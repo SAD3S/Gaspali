@@ -1,4 +1,4 @@
-import { buildSnapshot, parseSnapshot, urgentRows } from '@/widgets/snapshot';
+import { buildSnapshot, parseSnapshot, toSortCount, urgentRows } from '@/widgets/snapshot';
 
 const day = (d: number) => new Date(2026, 10, 25 + d, 12);
 
@@ -27,8 +27,9 @@ describe('widgets', () => {
 
   it('recalcule les jours restants au moment de l’affichage', () => {
     const rows = urgentRows(parseSnapshot(JSON.stringify(snap)), new Date(2026, 10, 25, 9));
-    expect(rows.map((r) => r.name)).toEqual(['Jambon', 'Yaourts', 'Poulet']);
-    expect(rows[0]?.state).toBe('perime');
+    // Le jambon dépassé n'est jamais « à consommer vite » : il est compté à part.
+    expect(rows.map((r) => r.name)).toEqual(['Yaourts', 'Poulet']);
+    expect(toSortCount(snap, new Date(2026, 10, 25, 9))).toEqual({ total: 1, unsafe: 1 });
     // Deux jours plus tard, le poulet devient urgent.
     expect(urgentRows(snap, new Date(2026, 10, 27, 9)).find((r) => r.name === 'Poulet')?.state).toBe('urgent');
   });

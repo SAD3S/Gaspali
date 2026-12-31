@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ProductCard, Screen, Text } from '@/components/ui';
 import { expiryForecast, queryInventory } from '@/domain/inventory';
 import { WeekStrip } from '@/features/inventory/WeekStrip';
-import { computeFreshness } from '@/domain/freshness';
+import { assess } from '@/domain/freshness';
 import { formatLongDate } from '@/domain/dates';
 import { itemSubtitle } from '@/features/inventory/format';
 import { useInventory } from '@/features/inventory/hooks';
@@ -24,10 +24,10 @@ export default function Alertes() {
   const groups = useMemo(() => {
     const all = queryInventory(items);
     return [
-      { key: 'perime', title: 'Périmés (DLC dépassée)', hint: 'Mieux vaut ne pas les consommer.', list: all.filter((r) => r.freshness.state === 'perime') },
+      { key: 'perime', title: 'Ne pas consommer', hint: 'Date limite passée ou ouverts depuis trop longtemps.', list: all.filter((r) => r.freshness.state === 'perime') },
+      { key: 'a_verifier', title: 'À vérifier avant de manger', hint: 'Date passée, devinée ou inconnue. Ouvre la fiche pour savoir quoi faire.', list: all.filter((r) => r.freshness.state === 'a_verifier') },
       { key: 'urgent', title: 'À consommer d’ici demain', hint: null, list: all.filter((r) => r.freshness.state === 'urgent' && r.freshness.daysLeft <= 1) },
       { key: 'bientot', title: 'Dans les prochains jours', hint: null, list: all.filter((r) => (r.freshness.state === 'urgent' && r.freshness.daysLeft > 1) || r.freshness.state === 'bientot') },
-      { key: 'a_verifier', title: 'À vérifier (DDM dépassée)', hint: 'Souvent encore bons : regarde, sens, goûte.', list: all.filter((r) => r.freshness.state === 'a_verifier') },
     ].filter((g) => g.list.length);
   }, [items]);
 
@@ -46,7 +46,7 @@ export default function Alertes() {
         <View style={{ gap: 10 }}>
           <View style={styles.header}>
             <Text variant="overline" tone="secondary" accessibilityRole="header" style={{ flex: 1 }}>
-              {selected.short === 'Auj.' ? 'Aujourd’hui (et déjà dépassés)' : selected.short === 'Dem.' ? 'Demain' : formatLongDate(selected.date)} · {selected.items.length}
+              {selected.short === 'Auj.' ? 'Aujourd’hui' : selected.short === 'Dem.' ? 'Demain' : formatLongDate(selected.date)} · {selected.items.length}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => setDay(null)} hitSlop={8}>
               <Text variant="label" tone="primary" style={{ fontFamily: 'DMSans_700Bold' }}>Tout voir</Text>
@@ -56,7 +56,7 @@ export default function Alertes() {
             <EmptyState mood="joie" size={90} title="Rien ce jour-là" />
           ) : (
             selected.items.map((item) => {
-              const f = computeFreshness(item.expiresAt, item.dateType);
+              const f = assess(item);
               return (
                 <ProductCard
                   key={item.id}
@@ -64,7 +64,7 @@ export default function Alertes() {
                   imageUri={item.row.imageUrl ?? undefined}
                   subtitle={itemSubtitle(item)}
                   state={f.state}
-                  badgeLabel={item.row.expiryEstimated ? `≈ ${f.label}` : f.label}
+                  badgeLabel={f.label}
                   onPress={() => router.push({ pathname: '/produit/[id]', params: { id: item.id } })}
                 />
               );
