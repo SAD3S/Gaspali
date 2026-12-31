@@ -14,7 +14,7 @@
 
 ## 2. Façon de travailler (à respecter)
 
-1. Implémenter la demande, puis vérifier : `npx tsc --noEmit` et `npx jest` (423 tests au vert aujourd'hui).
+1. Implémenter la demande, puis vérifier : `npx tsc --noEmit` et `npx jest` (459 tests au vert aujourd'hui).
    Logique métier pure dans `src/domain/*.ts` avec tests dans `__tests__/`.
 2. Pour voir un écran : `EXPO_OFFLINE=1 CI=1 npx expo start --web --port 8081` puis capture Playwright
    (Chromium déjà installé ; mettre `localStorage['gaspalli.settings'] = {"onboardingDone":true,"notificationPromptDone":true}`).
@@ -57,9 +57,9 @@
 
 ## 4. Où on en est
 
-Dernière version publiée : **v0.9.5**. Depuis, l'audit de l'app (30 propositions, toutes validées par le user) a été
-réalisé en 7 lots sur la branche `claude/adoring-babbage-tup5sd`, partie de `ccr-36eb524a-4a8l0c`. **Pas encore
-publié** : demander au user. `docs/release-notes.md` est prêt pour cette version.
+Dernière version publiée : **v0.9.7** (audit en 7 lots, nouveau design). Depuis, sur la branche
+`claude/adoring-babbage-tup5sd` : ajout en une phrase, point du frigo, choix du repas à deux, widgets actifs. **Pas
+encore publié** : demander au user. `docs/release-notes.md` est prêt pour la 0.9.8.
 
 Principes à garder :
 - `src/domain/freshness.ts` (`assess`, `isUnsafe`, `needsDate`) est la **seule** règle d'urgence. Ne jamais inciter à
@@ -81,11 +81,16 @@ Principes à garder :
 | Fin de recette | `src/features/recipes/CookedSheet.tsx` |
 | Ordre du magasin | `src/domain/aisles.ts`, `src/features/shopping/AislesSheet.tsx` |
 | Boîtes à restes | `src/domain/boxes.ts`, `app/boites.tsx`, `app/boite/[n].tsx` |
+| Ajout en une phrase | `src/domain/phraseInput.ts` (découpage, quantités, dates, rayons), `app/ajout.tsx` |
+| Point du frigo | `src/domain/checkup.ts`, `src/features/checkup/`, `app/point.tsx` ; réponse `{seen:true}`, et `late` dans les faits d'un produit noté après coup |
+| « On mange quoi ? » | `src/domain/dinner.ts`, `src/db/dinnerRepo.ts`, `src/features/dinner/`, `app/diner.tsx` ; propositions et réponses dans `events.detail` (`{menu}`, `{pick}`), l'id de la proposition est celui du repas |
+| Gestes sur le widget | `src/widgets/gestures.ts` (mis de côté app fermée), `applyGestures.ts` (appliqués à l'ouverture, à l'heure du geste) |
 | Premier lancement | `app/bienvenue.tsx`, `src/data/starters.ts` |
 
 ## 5. À vérifier sur un vrai téléphone
 
 Développé et vérifié par tests et sur le web seulement : lecture continue des dates à la caméra, photo unique du scan,
+boutons des widgets, choix du repas entre deux téléphones,
 étiquettes QR (impression, scan, ouverture depuis l'appareil photo), rappels, widgets, gestes de glissement,
 « Je m'en occupe » entre deux téléphones, thème clair.
 

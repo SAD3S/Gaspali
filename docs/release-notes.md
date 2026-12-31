@@ -8,6 +8,23 @@
 
 ## Nouveautés à tester
 
+**Ajouter en une phrase**
+- Frigo, bouton « + » : écris ou dicte « 2 yaourts, du lait et du poulet pour demain ». Les produits sont compris un par
+  un, avec le rayon, la quantité et la date. Tu corriges au besoin, puis tout s'ajoute d'une touche.
+
+**Le point du frigo**
+- Une fois par semaine au plus, Pépin te demande s'il reste des produits dont il doute, d'après la durée qu'ils font
+  chez toi. Six questions maximum.
+
+**« On mange quoi ? » à deux**
+- Accueil, « Choisir à deux » : trois plats, chacun répond sur son téléphone. Dès qu'un plat vous va à tous les deux, il
+  est au menu et ce qui manque part aux courses. Pas d'accord ? D'autres idées, ou Pépin tranche.
+
+**Agir sans ouvrir l'app**
+- Widget « À consommer vite » : « Fini » ou « −1 » sur chaque ligne, avec « Annuler ».
+- Nouveau widget : ton arbre du mois.
+- Ton arbre et ta semaine restent affichés à l'accueil quand le frigo est vide.
+
 **Un nouveau visage, clair et sombre**
 - Accueil : la première carte prend la couleur de la situation, avec Pépin et un seul gros bouton.
 - Chaque rayon a sa couleur, des légumes au poisson. L'urgence garde ses couleurs à elle.

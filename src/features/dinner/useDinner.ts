@@ -82,7 +82,10 @@ export function useDinner() {
       if (dinner) propose([tieBreak(dinner)], { after: dinner.id, decided: true });
     },
     cancelMeal: () => {
-      if (dinner && dinnerMeal(dinner.id) === 'prevu') removeMeal(dinner.id);
+      if (!dinner || dinnerMeal(dinner.id) !== 'prevu') return;
+      removeMeal(dinner.id);
+      // Ce que ce plat avait ajouté aux courses n'a plus de raison d'y être (sauf si c'est déjà acheté).
+      shoppingQuery().all().filter((s) => !s.checked && s.recipeId === dinner.chosen && s.createdAt >= dinner.createdAt).forEach((s) => removeShopping(s.id));
     },
   };
 }

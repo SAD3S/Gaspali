@@ -22,7 +22,7 @@ export function CheckupCard({ count }: { count: number }) {
       </View>
       <View style={styles.actions}>
         <Button label="C’est parti" style={styles.flex} onPress={() => router.push('/point')} />
-        <Button label="Pas cette semaine" variant="outline" style={styles.flex} onPress={() => updateSettings({ lastCheckup: dayKey(new Date()) })} />
+        <Button label="Plus tard" variant="outline" style={styles.flex} onPress={() => updateSettings({ lastCheckup: dayKey(new Date()) })} />
       </View>
     </View>
   );
